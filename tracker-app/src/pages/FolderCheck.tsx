@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useData } from '../lib/data'
 import { analyze, toEntry, type Analysis, type DocResult, type FileEntry } from '../lib/foldercheck'
-import { fmtDate } from '../lib/format'
+import { csvCell, fmtDate } from '../lib/format'
 import { btn2Cls, btnCls, Card, Field, inputCls, Notice } from '../components/ui'
 
 const Th = ({ children }: { children: ReactNode }) => <th className="border border-slate-300 bg-navy px-2 py-1 text-left text-xs text-white">{children}</th>
@@ -30,12 +30,27 @@ function Tile({ label, value, tone }: { label: string; value: number; tone: 'nav
   return <div className="rounded border border-slate-200 bg-white p-2 text-center"><div className={`text-3xl font-bold ${c}`}>{value}</div><div className="text-[11px] text-slate-500">{label}</div></div>
 }
 
+const SHOW_MAX = 300
+function downloadCsv(files: FileEntry[]) {
+  const csv = ['File,Folder', ...files.map((f) => [csvCell(f.name), csvCell(f.folders.join(' / '))].join(','))].join('\r\n')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }))
+  a.download = 'files-not-in-tracker.csv'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
 const filesTable = (files: FileEntry[]) =>
   files.length === 0 ? <p className="py-2 text-sm text-slate-400">Nothing here 🎉</p> : (
-    <table className="w-full border-collapse">
-      <thead><tr><Th>#</Th><Th>File</Th><Th>Folder</Th></tr></thead>
-      <tbody>{files.map((f, i) => <tr key={f.path}><Td>{i + 1}</Td><Td cls="break-all font-semibold">{f.name}</Td><Td cls="break-all">{f.folders.join(' / ')}</Td></tr>)}</tbody>
-    </table>
+    <>
+      <table className="w-full border-collapse">
+        <thead><tr><Th>#</Th><Th>File</Th><Th>Folder</Th></tr></thead>
+        <tbody>{files.slice(0, SHOW_MAX).map((f, i) => <tr key={f.path}><Td>{i + 1}</Td><Td cls="break-all font-semibold">{f.name}</Td><Td cls="break-all">{f.folders.join(' / ')}</Td></tr>)}</tbody>
+      </table>
+      {files.length > SHOW_MAX && (
+        <p className="mt-2 text-xs text-slate-600">Showing the first {SHOW_MAX} of {files.length}.{' '}
+          <button className="text-navy-mid underline print:hidden" onClick={() => downloadCsv(files)}>Download the full list (CSV)</button></p>
+      )}
+    </>
   )
 
 export default function FolderCheck() {
@@ -111,6 +126,12 @@ export default function FolderCheck() {
             </p>
           </div>
 
+          {docs.length === 0 && (
+            <Notice kind="error">
+              <b>The tracker in the app has no documents{projectId === 'All' ? '' : ' for this project'}, so nothing can be matched.</b>{' '}
+              {projectId === 'All' ? 'An admin must first upload the Excel tracker (Admin → Upload Excel). Every file below is listed as “not in the tracker” only because of that.' : 'Choose “All projects”, or pick a project that has documents.'}
+            </Notice>
+          )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7 print:grid-cols-7">
             <Tile label="Files read" value={a.scanned} tone="navy" />
             <Tile label="Approved & in Approved folder" value={by('approved-ok').length} tone="green" />

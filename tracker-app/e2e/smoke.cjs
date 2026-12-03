@@ -119,6 +119,7 @@ async function newPage(browser) {
       check('folder check tiles: 7 files, 2 ok, 1 move, 1 early, 8 no file, 1 orphan, 1 ambiguous', tiles.join(',') === '7,2,1,1,8,1,1', tiles.join(','))
       check('subfolders were read (deep file is listed)', await page.isVisible('text=random-notes.docx'))
       check('approved doc outside Approved folder is listed to move', await page.isVisible('section:has-text("MOVE THE FILE") >> text=MMSP-EP-106-ZWD-SCH-TECH-PSD-000002'))
+      check('no "tracker is empty" warning when the tracker has documents', !(await page.isVisible('text=has no documents')))
       check('system file skipped', await page.isVisible('text=1 system file(s)'))
       await page.screenshot({ path: path.join(DIR, 'foldercheck.png'), fullPage: true })
       await page.pdf({ path: path.join(DIR, 'foldercheck.pdf'), landscape: true, format: 'A4', printBackground: true })
