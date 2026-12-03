@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { fmtDate, fmtDateTime } from '../lib/format'
 import { useData } from '../lib/data'
 import type { DocC } from '../lib/logic'
@@ -12,8 +12,9 @@ export default function DocDrawer({ doc, onClose }: { doc: DocC; onClose: () => 
   const [hist, setHist] = useState<HistoryRow[] | null>(null)
   useEffect(() => {
     let live = true
-    supabase.from('status_history').select('*').eq('document_id', doc.id).order('changed_at', { ascending: false })
-      .then(({ data }) => live && setHist((data ?? []) as HistoryRow[]))
+    api<{ history: HistoryRow[] }>('history', { doc_id: doc.id })
+      .then((r) => live && setHist(r.history))
+      .catch(() => live && setHist([]))
     return () => { live = false }
   }, [doc.id])
 

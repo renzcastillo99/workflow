@@ -1,21 +1,21 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { DataProvider } from './lib/data'
-import { isConfigured } from './lib/supabase'
 import Layout from './components/Layout'
-import Login, { NoAccess, SetPassword, SetupNeeded } from './pages/Login'
+import Login, { FirstSetup, NoAccess, SetPassword, SetupNeeded } from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Documents from './pages/Documents'
 import Report from './pages/Report'
 import Admin from './pages/Admin'
 
 function Gate() {
-  const { session, profile, loading, linkMode } = useAuth()
-  if (!isConfigured) return <SetupNeeded />
+  const { profile, loading, server, inviteToken } = useAuth()
   if (loading) return <div className="p-10 text-center text-slate-500">Loading…</div>
-  if (!session) return <Login />
-  if (linkMode) return <SetPassword />
-  if (!profile || !profile.active) return <NoAccess missingProfile={!profile} />
+  if (!server?.configured) return <SetupNeeded />
+  if (inviteToken) return <SetPassword />
+  if (server.needs_setup) return <FirstSetup />
+  if (!profile) return <Login />
+  if (!profile.active) return <NoAccess />
   return (
     <DataProvider>
       <Layout>

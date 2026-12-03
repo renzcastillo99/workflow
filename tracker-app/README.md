@@ -1,92 +1,81 @@
 # Document Tracker – Web Viewer
 
-A **view-only** web app for the Document Submission & Response Tracker.
+A **view-only** web app for the Document Submission & Response Tracker. **No database service and no Supabase.** Just Netlify.
 
 - **Excel is the source of truth.** Owners keep editing the Excel file as usual.
-- An **admin uploads the updated Excel** in the app (Admin → Upload Excel). The app checks the file, shows a preview of what will change, and only then replaces the data.
+- An **admin uploads the updated Excel** in the app (Admin → Upload Excel). The app checks the file, shows a preview of what will change, and only then updates.
 - Everyone else (internal team and external users) can only **view**: Dashboard, Documents, printable Report, and links to the Excel file and folder.
-- Up to **5 active admins**. Admins invite users **by email** and choose which projects each person can see. There is no public sign-up.
+- Up to **5 active admins**. Admins create invitations and choose which projects each person can see. There is no public sign-up.
 
-The data is **not real-time**. It is as fresh as the last upload.
+The data is **not real-time**: it is as fresh as the last upload.
 
-## What you need
+## What it runs on (all inside Netlify)
 
-| Service | Used for | Cost |
-|---|---|---|
-| [Supabase](https://supabase.com) | Login + database (access rules are enforced here) | Free tier is enough to start |
-| [Netlify](https://netlify.com) | Hosts the website and one small server function | Free tier is enough to start |
-| GitHub | Netlify deploys from this repo | Free |
+| Part | What it is |
+|---|---|
+| Website | The React app (`src/`), built by Netlify |
+| Backend | One Netlify Function (`netlify/functions/api.ts`, logic in `netlify/lib/`) |
+| Storage | **Netlify Blobs**: built into every Netlify site, nothing to create or pay for separately |
 
-## Setup (about 30 minutes)
+## Deploy (about 15 minutes)
 
-### 1. Supabase
-
-1. Create a new project. Save the **database password** somewhere safe.
-2. Open **SQL Editor** and run these files **in order** (copy, paste, Run):
-   1. `supabase/migrations/0001_schema.sql`
-   2. `supabase/migrations/0002_seed_projects.sql`
-   3. `supabase/migrations/0003_import_tracker.sql`
-3. **Authentication → Providers → Email:** turn **OFF "Allow new users to sign up"**. This is important: it makes the app invite-only.
-4. **Authentication → URL Configuration:** set **Site URL** to your Netlify URL (you get it in step 2), and add the same URL under **Redirect URLs**.
-5. **Authentication → Users → Add user:** create **your own** account (email + password, tick *Auto confirm*).
-6. Back in **SQL Editor**, open `supabase/bootstrap_first_admin.sql`, put your email in it, and run it. This makes you the first admin.
-7. **Project Settings → API:** copy the **Project URL**, the **anon public** key, and the **service_role** key.
-
-> The **service_role** key is a master key. It goes only into Netlify's server settings. Never put it in the browser code or in GitHub.
-
-### 2. Netlify
-
-1. **Add new site → Import from Git** and pick this repository.
-2. Build settings:
+1. Push this repo to GitHub (already done if you are reading this there).
+2. In Netlify: **Add new site → Import from Git**, pick the repo, and set:
    - **Base directory:** `tracker-app`
    - **Build command:** `npm run build`
-   - **Publish directory:** `tracker-app/dist` (already set in `netlify.toml`)
+   - **Publish directory:** `dist` (already in `netlify.toml`)
 3. **Site configuration → Environment variables**, add:
 
-   | Name | Value | Visible to browser? |
-   |---|---|---|
-   | `VITE_SUPABASE_URL` | Project URL | yes (public) |
-   | `VITE_SUPABASE_ANON_KEY` | anon public key | yes (public, safe) |
-   | `SUPABASE_URL` | Project URL | no (server only) |
-   | `SUPABASE_SERVICE_ROLE_KEY` | service_role key | no (server only) |
-   | `SITE_URL` (optional) | your site URL, used in invite emails | no |
+   | Name | Value |
+   |---|---|
+   | `SESSION_SECRET` | **Required.** A long random text (at least 16 characters). Signs the login cookies. |
+   | `SETUP_KEY` | Any secret word. Only used once, to create the first admin. |
+   | `SITE_URL` | Optional. Your site address (e.g. `https://my-tracker.netlify.app`), used inside invite links. |
 
-4. Deploy, then go back to Supabase step 4 and paste the final site URL.
+4. **Deploy.** Open the site. On the very first visit you see **First-time setup**: enter the `SETUP_KEY`, your name, email and a password. That is your admin account.
+5. You can now delete `SETUP_KEY` from Netlify (it is not used again, and setup is refused once a user exists).
 
-### 3. First use
+### First use
 
-1. Sign in with the account from Supabase step 5.
-2. **Admin → Upload Excel:** choose `Document_Submission_Tracker.xlsx`. Read the preview, then confirm. The first upload is a baseline, so it records no status history.
-3. **Admin → Projects:** add the **Excel link** and **Folder link** for each project. Tick *Visible to external users* only where you want externals to see the links.
-4. **Admin → Users → Invite:** enter the email, choose internal or external, and tick the projects they may see. They get an email to set a password.
+1. **Admin → Upload Excel:** choose `Document_Submission_Tracker.xlsx`, read the preview, confirm. The first upload is a baseline, so it records no status history.
+2. **Admin → Projects & links:** add the **Excel link** and **Folder link** per project. Tick *Show these links to external users* only where you want that.
+3. **Admin → Users & access → Invite user:** enter the email, choose internal or external, tick the projects they may see. The app shows a **one-time link**. **Send that link to the person** (copy it, or use the *Open email draft* button). They open it and choose their password.
+
+> Upload the Excel first, then invite. The project list comes from the Excel file.
 
 ## Daily workflow
 
 1. Owners update the Excel file as usual (OneDrive / SharePoint).
 2. An admin downloads the latest file and uploads it in **Admin → Upload Excel**.
-3. The app shows added, changed, and removed rows. Status changes are written to the history automatically.
+3. The preview shows new, changed and removed rows. Status changes are written to each document's history automatically.
 
 ## Things to know
 
-- **Links vs. permissions:** the app only *shows* the Excel/folder links. Whether someone can open them is controlled by **OneDrive/SharePoint sharing**, which is separate. Sharing a link in the app does not give file access by itself.
-- **Admin limit:** a maximum of 5 active admins, and there can never be zero. This is enforced in the database.
-- **Deactivating a user** blocks their login immediately.
-- **File rules:** the importer expects the tracker's layout (Log header on row 5, data from row 6; Projects tab; Lists tab). An empty file or a file with unknown projects/statuses is rejected and nothing is changed.
-- **Delay logic** (overdue, due soon, whose court) is the same as the Excel dashboard. "Due soon" days come from the Excel *Lists* tab.
+- **No automatic emails.** The app does not send email. Invitations and password resets are links that an admin sends (WhatsApp, Teams, email…). A link works for 7 days and only once. Anyone holding the link can set that account's password, so send it only to the right person.
+- **Forgot password:** an admin clicks **New sign-in link** next to the user and sends it.
+- **Links vs. permissions:** the app only *shows* the Excel/folder links. Whether someone can open them is controlled by **OneDrive/SharePoint sharing**, which is separate.
+- **Admin limit:** at most 5 active admins, and never zero.
+- **Disabling a user** signs them out immediately.
+- **Status history lives in the app.** If the Netlify storage were ever wiped, a new Excel upload restores all documents, but the status history, users, access and links would need to be redone.
+- **Two admins at the exact same second:** the last save wins. Admin edits are rare, so this is unlikely to matter.
+- **Size:** an upload travels in one request (about 6 MB maximum), which is several thousand document rows.
+- **Security:** passwords are stored hashed (scrypt), logins use an HttpOnly signed cookie, 5 wrong passwords lock the account for 15 minutes, and the server checks every request. To sign **everyone** out, change `SESSION_SECRET`.
+- **File rules:** the importer expects the tracker's layout (Log header on row 5, data from row 6; Projects tab; Lists tab). An empty file, or one with unknown projects/statuses/dates, is rejected and nothing is changed.
+- **Delay logic** (overdue, due soon, whose court) is the same as the Excel dashboard. The "due soon" days come from the Excel *Lists* tab.
 
 ## Local development
 
 ```bash
 cd tracker-app
-cp .env.example .env     # fill in your Supabase values
 npm install
-npm run dev              # http://localhost:5173
-npm test                 # unit tests (delay logic, Excel parser)
-npx tsc --noEmit         # type check
+npm run dev:api    # terminal 1: the backend on :8888 (setup key: dev-setup, data in .dev-data.json)
+npm run dev        # terminal 2: the website on :5173 (sends API calls to :8888)
 ```
 
-Database tests (needs a local Postgres):
+Checks:
 
 ```bash
-cd supabase/tests && sudo ./run_tests.sh
+npm test           # unit + backend tests (delay logic, Excel parser, logins, access rules, import)
+npx tsc --noEmit   # type check
+npm run build && npm run e2e   # full browser test of the real app (needs Playwright + Chromium)
 ```

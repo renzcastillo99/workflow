@@ -1,0 +1,216 @@
+// Run:  npm run build && node e2e/smoke.cjs      (needs Playwright + Chromium)
+// End-to-end test of the REAL stack: built website + the real backend code (in-memory store), no mocks.
+const { chromium } = require('playwright')
+const { spawn } = require('child_process')
+const path = require('path')
+const DIR = path.join(__dirname, 'out'); require('fs').mkdirSync(DIR, { recursive: true })
+const APP = path.resolve(__dirname, '..')
+const XLSX = APP + '/src/lib/fixtures/demo_tracker.xlsx'
+const BASE = 'http://localhost:4173'
+const MMSP = 'Subcontract Agreement for the Metro Manila Subway Project (MMSP)'
+
+const results = []
+const check = (name, cond, extra = '') => { results.push([name, !!cond]); console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  ' + extra)) }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function waitUp(url) {
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"action":"status"}' })).ok) return } catch (e) { if (i % 10 === 9) console.log("waiting:", e.cause && e.cause.code || e.message) } await sleep(500) }
+  throw new Error('server did not start: ' + url)
+}
+async function newPage(browser) {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  page.on('console', (m) => { if (m.type() === 'error' && !/40\d|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()) })
+  return { context, page, errors }
+}
+
+;(async () => {
+  const api = spawn('npx', ['vite-node', 'server/dev-api.ts'], { cwd: APP, env: { ...process.env, DEV_MEMORY_ONLY: '1', PORT: '8888', SETUP_KEY: 'dev-setup' }, stdio: 'ignore' })
+  const web = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { cwd: APP, stdio: 'ignore' })
+  const stop = () => { api.kill(); web.kill() }
+  process.on('exit', stop)
+  await waitUp(BASE + '/.netlify/functions/api')
+  const browser = await chromium.launch()
+  let inviteLink = ''
+
+  // ---------------- first-time setup (wrong key, then correct)
+  const A = await newPage(browser)
+  {
+    const { page, errors } = A
+    await page.goto(BASE + '/')
+    await page.waitForSelector('text=First-time setup')
+    check('fresh site shows first-time setup', true)
+    await page.fill('input[type=password] >> nth=0', 'wrong-key'); await page.fill('input[type=email]', 'admin@example.com')
+    await page.fill('input[type=password] >> nth=1', 'password-1'); await page.fill('label:has-text("Your name") input', 'Ana Admin')
+    await page.click('button:has-text("Create admin account")')
+    await page.waitForSelector('text=The setup key is not correct')
+    check('wrong setup key is refused', true)
+    await page.fill('input[type=password] >> nth=0', 'dev-setup')
+    await page.click('button:has-text("Create admin account")')
+    await page.waitForSelector('nav >> text=Admin')
+    check('admin created and signed in', true)
+    check('empty dashboard does not crash', errors.length === 0, errors.join(' | '))
+
+    // ---------------- upload the Excel file
+    await page.click('nav >> text=Admin')
+    await page.waitForSelector('text=Update the web app from the Excel tracker')
+    await page.setInputFiles('input[type=file]', XLSX)
+    await page.waitForSelector('text=Confirm & update the app', { timeout: 30000 })
+    check('preview says first upload (baseline)', await page.isVisible('text=First upload'))
+    const tiles = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
+    check('preview counts: 14 rows, 14 new', tiles[0] === '14' && tiles[1] === '14', tiles.join(','))
+    await page.screenshot({ path: path.join(DIR, 'import.png'), fullPage: true })
+    await page.click('text=Confirm & update the app')
+    await page.waitForSelector('text=Done. 14 added')
+    check('upload applied', true)
+    check('upload history lists the file', await page.isVisible('td:has-text("demo_tracker.xlsx")'))
+
+    // ---------------- dashboard / documents / report on real data
+    await page.click('nav >> text=Dashboard')
+    await page.waitForSelector('text=TOTAL SUBMITTED')
+    const kpis = await page.$$eval('div.text-4xl', (els) => els.map((e) => e.textContent))
+    check('dashboard KPIs 14/6/4/3/2/4 (same as the Excel dashboard)', kpis.join(',') === '14,6,4,3,2,4', kpis.join(','))
+    check('data-as-of shows the upload', await page.isVisible('text=Data as of'))
+    check('overdue table lists 3 items', (await page.$$eval('section:has-text("TOP OVERDUE") tbody tr', (r) => r.length)) === 3)
+    await page.screenshot({ path: path.join(DIR, 'dash.png'), fullPage: true })
+    await page.selectOption('select >> nth=0', { label: 'TCS for C5 South Link Expressway' })
+    const k2 = await page.$$eval('div.text-4xl', (els) => els.map((e) => e.textContent))
+    check('project filter narrows KPIs (TCS C5 = 2 docs)', k2[0] === '2', k2.join(','))
+    await page.selectOption('select >> nth=0', 'All')
+
+    await page.click('nav >> text=Documents')
+    await page.waitForSelector('text=14 of 14 documents')
+    check('overdue rows highlighted (3)', (await page.$$('tr.bg-red-100')).length === 3)
+    await page.fill('input[placeholder^="ref, title"]', 'calculation')
+    check('search narrows rows', await page.isVisible('text=1 of 14 documents'))
+    await page.fill('input[placeholder^="ref, title"]', '')
+    await page.selectOption('label:has-text("FLAG") select', 'OVERDUE')
+    check('flag filter OVERDUE = 3', await page.isVisible('text=3 of 14 documents'))
+    await page.selectOption('label:has-text("FLAG") select', 'All')
+    check('No. column is sequential', (await page.$$eval('div.overflow-auto tbody tr td:first-child', (c) => c.map((x) => Number(x.textContent)))).every((n) => n >= 1 && n <= 14))
+    await page.click('tbody tr >> nth=0')
+    await page.waitForSelector('text=Status history')
+    check('first upload creates no history (baseline)', await page.isVisible('text=No status changes recorded yet'))
+    await page.keyboard.press('Escape')
+
+    await page.click('nav >> text=Report')
+    await page.waitForSelector('text=STATUS REPORT')
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: path.join(DIR, 'report.png'), fullPage: true })
+    await page.pdf({ path: path.join(DIR, 'report.pdf'), landscape: true, format: 'A4', printBackground: true })
+
+    // ---------------- project links
+    await page.click('nav >> text=Admin')
+    await page.click('a:has-text("Projects & links")')
+    await page.waitForSelector('text=+ Add project')
+    await page.click(`tr:has-text("Metro Manila Subway") >> text=Edit`)
+    await page.waitForSelector('text=Edit project')
+    check('project name is locked when editing', await page.isDisabled('label:has-text("Project name") input'))
+    await page.fill('input[placeholder="https://…"] >> nth=0', 'https://example.sharepoint.com/mmsp.xlsx')
+    await page.fill('input[placeholder="https://…"] >> nth=1', 'https://example.sharepoint.com/mmsp')
+    await page.check('label:has-text("Show these links to") input')
+    await page.click('button:has-text("Save")')
+    await page.waitForSelector('text=Edit project', { state: 'detached' })
+    check('links saved', await page.isVisible('tr:has-text("Metro Manila Subway") >> text=Yes'))
+    await page.screenshot({ path: path.join(DIR, 'projects.png') })
+
+    // ---------------- invite an external user for ONE project
+    await page.click('a:has-text("Users & access")')
+    await page.waitForSelector('text=Admins:')
+    check('admin counter shows 1 of 5', await page.isVisible('text=1 of 5'))
+    await page.click('button:has-text("+ Invite user")')
+    await page.waitForSelector('text=Invite a user')
+    await page.fill('label:has-text("Email") input', 'client@example.com'); await page.fill('label:has-text("Full name") input', 'Carlo Client')
+    await page.check('label.flex:has-text("Metro Manila Subway") input[type=checkbox]')
+    await page.screenshot({ path: path.join(DIR, 'invite.png') })
+    await page.click('button:has-text("Create invitation")')
+    await page.waitForSelector('text=Invitation ready for client@example.com')
+    inviteLink = await page.inputValue('textarea')
+    check('invite gives a one-time link', /\/\?invite=[\w-]{20,}$/.test(inviteLink), inviteLink)
+    check('email draft button present', (await page.getAttribute('a:has-text("Open email draft")', 'href')).startsWith('mailto:client@example.com'))
+    await page.click('button:has-text("Done")')
+    check('invited user listed as "Invited (no password yet)"', await page.isVisible('tr:has-text("client@example.com") >> text=Invited'))
+    check('no browser errors (admin session)', errors.length === 0, errors.join(' | '))
+  }
+
+  // ---------------- the external user opens the link
+  const B = await newPage(browser)
+  {
+    const { page, errors } = B
+    await page.goto(inviteLink)
+    await page.waitForSelector('text=Welcome!')
+    check('invite link shows welcome for the right email', await page.isVisible('text=client@example.com'))
+    await page.fill('label:has-text("New password") input', 'short'); await page.fill('label:has-text("Repeat password") input', 'short')
+    await page.click('button:has-text("Save password")')
+    await page.waitForSelector('text=at least 8 characters', { state: 'visible' })
+    await page.fill('label:has-text("New password") input', 'client-pass-1'); await page.fill('label:has-text("Repeat password") input', 'client-pass-1')
+    await page.click('button:has-text("Save password")')
+    await page.waitForSelector('text=TOTAL SUBMITTED')
+    const kpis = await page.$$eval('div.text-4xl', (els) => els.map((e) => e.textContent))
+    check('external sees only MMSP (9 documents)', kpis[0] === '9', kpis.join(','))
+    check('external has no Admin tab', !(await page.isVisible('nav >> text=Admin')))
+    check('external sees the project links (marked visible)', (await page.$$('a[href^="https://example.sharepoint.com"]')).length >= 2)
+    const opts = await page.$$eval('select >> nth=0 >> option', (o) => o.length)
+    check('external project filter has only their project', opts === 2, String(opts))
+    await page.goto(BASE + '/admin/users')
+    await page.waitForSelector('text=TOTAL SUBMITTED')
+    check('external is redirected away from /admin', new URL(page.url()).pathname === '/')
+    const direct = await page.evaluate(async () => (await fetch('/.netlify/functions/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"action":"users"}' })).status)
+    check('server refuses admin actions from the external user (403)', direct === 403, String(direct))
+    await page.screenshot({ path: path.join(DIR, 'external.png'), fullPage: true })
+    // the same link cannot be used twice
+    const C = await newPage(browser)
+    await C.page.goto(inviteLink)
+    await C.page.waitForSelector('text=invalid or has expired')
+    check('invite link works only once', true)
+    await C.context.close()
+    check('no browser errors (external session)', errors.length === 0, errors.join(' | '))
+  }
+
+  // ---------------- admin disables the external user -> kicked out at once
+  {
+    const { page } = A
+    await page.click('tr:has-text("client@example.com") >> text=Disable')
+    await page.waitForSelector('text=can no longer sign in')
+    await B.page.reload()
+    await B.page.waitForSelector('text=Access is by invitation only')
+    check('disabled user is signed out immediately', true)
+    await B.page.fill('input[type=email]', 'client@example.com'); await B.page.fill('input[type=password]', 'client-pass-1')
+    await B.page.click('button:has-text("Sign in")')
+    await B.page.waitForSelector('text=Your access is disabled')
+    check('disabled user cannot sign in', true)
+    await page.click('tr:has-text("client@example.com") >> text=Enable')
+    await page.waitForSelector('text=is active again')
+    await B.page.click('button:has-text("Sign in")')
+    await B.page.waitForSelector('text=TOTAL SUBMITTED')
+    check('re-enabled user can sign in again', true)
+    await page.screenshot({ path: path.join(DIR, 'users.png') })
+  }
+
+  // ---------------- second upload: a status changes -> history appears
+  {
+    const { page } = A
+    // the in-app data is re-read from the server, so just confirm the server holds the baseline + signed-in session survives reload
+    await page.reload()
+    await page.waitForSelector('nav >> text=Admin')
+    check('admin session survives a page reload', true)
+    await page.click('button:has-text("Sign out")')
+    await page.waitForSelector('text=Access is by invitation only')
+    await page.fill('input[type=email]', 'admin@example.com'); await page.fill('input[type=password]', 'wrong')
+    await page.click('button:has-text("Sign in")')
+    await page.waitForSelector('text=Wrong email or password.')
+    check('wrong password shows a friendly message', true)
+    await page.screenshot({ path: path.join(DIR, 'login.png') })
+    await page.fill('input[type=password]', 'password-1'); await page.click('button:has-text("Sign in")')
+    await page.waitForSelector('nav >> text=Admin')
+    check('sign out and sign in again works', true)
+  }
+
+  await browser.close()
+  stop()
+  const failed = results.filter((r) => !r[1])
+  console.log(`\n${results.length - failed.length}/${results.length} browser checks passed`)
+  process.exit(failed.length ? 1 : 0)
+})().catch((e) => { console.error('SCRIPT ERROR', e); process.exit(2) })

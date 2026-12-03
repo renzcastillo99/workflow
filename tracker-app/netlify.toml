@@ -1,5 +1,4 @@
-# Netlify settings. If this folder is inside a bigger repo, set
-# Site settings > Build & deploy > Base directory = tracker-app
+# If this folder is inside a bigger repo, set Site settings > Build & deploy > Base directory = tracker-app
 [build]
   command = "npm run build"
   publish = "dist"

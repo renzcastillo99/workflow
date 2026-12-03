@@ -1,29 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { btn2Cls, btnCls, Card, Field, inputCls, Modal, Notice } from '../components/ui'
 import type { Profile } from '../lib/types'
 
 const MAX_ADMINS = 5
-interface Access { project_id: string; user_id: string }
-
-async function callAdmin(body: Record<string, unknown>) {
-  const { data } = await supabase.auth.getSession()
-  let res: Response
-  try {
-    res = await fetch('/.netlify/functions/admin-users', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token ?? ''}` },
-      body: JSON.stringify(body),
-    })
-  } catch {
-    throw new Error('Could not reach the server function. (When running locally, start the app with "netlify dev".)')
-  }
-  const j = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(j.error || `Request failed (${res.status})`)
-  return j
-}
+type UserRow = Profile & { projects: string[] }
 
 function ProjectPicker({ selected, onChange }: { selected: Set<string>; onChange: (s: Set<string>) => void }) {
   const { projects } = useData()
@@ -44,7 +27,8 @@ function ProjectPicker({ selected, onChange }: { selected: Set<string>; onChange
             <span>{p.name}{p.client ? <span className="text-xs text-slate-500"> — {p.client}</span> : null}</span>
           </label>
         ))}
-        {shown.length === 0 && <p className="text-sm text-slate-400">No projects match.</p>}
+        {projects.length === 0 && <p className="text-sm text-slate-400">No projects yet. Upload the Excel file first (Admin → Upload Excel), then give access.</p>}
+        {projects.length > 0 && shown.length === 0 && <p className="text-sm text-slate-400">No projects match.</p>}
       </div>
       <p className="mt-1 text-xs text-slate-500">{selected.size} project(s) selected. They can only <b>view</b> these (the Excel file stays the place for edits).</p>
     </div>
@@ -52,44 +36,60 @@ function ProjectPicker({ selected, onChange }: { selected: Set<string>; onChange
 }
 
 interface Draft { id?: string; email: string; full_name: string; company: string; role: 'admin' | 'user'; is_external: boolean; projects: Set<string> }
+interface LinkInfo { email: string; link: string; days: number; kind: 'invite' | 'reset' }
+
+/** The app sends no email by itself: the admin copies this link (or opens an email draft) and sends it. */
+function LinkModal({ info, onClose }: { info: LinkInfo; onClose: () => void }) {
+  const [copied, setCopied] = useState(false)
+  const subject = info.kind === 'invite' ? 'Your access to the Document Tracker' : 'Set a new password for the Document Tracker'
+  const text = `Hello,\n\n${info.kind === 'invite' ? 'You have been given access to the Document Tracker.' : 'Here is your link to set a new password for the Document Tracker.'} Open this link to choose your password:\n\n${info.link}\n\nThe link works for ${info.days} days and only once.`
+  return (
+    <Modal title={info.kind === 'invite' ? `Invitation ready for ${info.email}` : `New sign-in link for ${info.email}`} onClose={onClose}>
+      <Notice kind="info">Nothing is emailed automatically. Send this link to <b>{info.email}</b> yourself. It works for {info.days} days and only once. <b>Anyone with the link can set the password, so send it only to that person.</b></Notice>
+      <textarea readOnly className={`${inputCls} h-20 font-mono text-xs`} value={info.link} onFocus={(e) => e.currentTarget.select()} />
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <button className={btn2Cls} onClick={() => { void navigator.clipboard?.writeText(info.link).then(() => setCopied(true)) }}>{copied ? 'Copied ✓' : 'Copy link'}</button>
+        <a className={btn2Cls} href={`mailto:${info.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`}>Open email draft</a>
+        <button className={btnCls} onClick={onClose}>Done</button>
+      </div>
+    </Modal>
+  )
+}
 
 export default function UsersTab() {
   const { profile: me } = useAuth()
-  const [users, setUsers] = useState<Profile[]>([])
-  const [access, setAccess] = useState<Access[]>([])
+  const [users, setUsers] = useState<UserRow[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [linkInfo, setLinkInfo] = useState<LinkInfo | null>(null)
   const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null)
   const [mErr, setMErr] = useState('')
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const [p, a] = await Promise.all([
-      supabase.from('profiles').select('*').order('created_at'),
-      supabase.from('project_access').select('project_id,user_id'),
-    ])
-    if (p.error || a.error) setMsg({ kind: 'error', text: (p.error ?? a.error)!.message })
-    setUsers((p.data ?? []) as Profile[])
-    setAccess((a.data ?? []) as Access[])
+    try {
+      const r = await api<{ users: UserRow[] }>('users')
+      setUsers(r.users)
+    } catch (e) {
+      setMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+    }
     setLoading(false)
   }, [])
   useEffect(() => { void load() }, [load])
 
   const adminCount = useMemo(() => users.filter((u) => u.role === 'admin' && u.active).length, [users])
-  const projCount = (uid: string) => access.filter((a) => a.user_id === uid).length
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true); setMsg(null)
-    try { await fn(); setMsg({ kind: 'ok', text: ok }); await load() }
+    try { await fn(); if (ok) setMsg({ kind: 'ok', text: ok }); await load() }
     catch (e) { setMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(false) }
   }
 
   function openInvite() { setMErr(''); setDraft({ email: '', full_name: '', company: '', role: 'user', is_external: true, projects: new Set() }) }
-  function openEdit(u: Profile) {
+  function openEdit(u: UserRow) {
     setMErr('')
-    setDraft({ id: u.id, email: u.email, full_name: u.full_name ?? '', company: u.company ?? '', role: u.role, is_external: u.is_external,
-      projects: new Set(access.filter((a) => a.user_id === u.id).map((a) => a.project_id)) })
+    setDraft({ id: u.id, email: u.email, full_name: u.full_name ?? '', company: u.company ?? '', role: u.role, is_external: u.is_external, projects: new Set(u.projects) })
   }
 
   async function saveDraft() {
@@ -97,16 +97,10 @@ export default function UsersTab() {
     setBusy(true); setMErr('')
     try {
       if (!draft.id) {
-        await callAdmin({ action: 'invite', email: draft.email, full_name: draft.full_name, company: draft.company, role: draft.role, is_external: draft.is_external, project_ids: [...draft.projects] })
-        setMsg({ kind: 'ok', text: `Invitation sent to ${draft.email}. They will get an email to set their password.` })
+        const r = await api<{ link: string; expires_days: number }>('invite', { email: draft.email, full_name: draft.full_name, company: draft.company, role: draft.role, is_external: draft.is_external, project_ids: [...draft.projects] })
+        setLinkInfo({ email: draft.email.trim().toLowerCase(), link: r.link, days: r.expires_days, kind: 'invite' })
       } else {
-        const { error } = await supabase.from('profiles').update({ full_name: draft.full_name.trim() || null, company: draft.company.trim() || null, role: draft.role, is_external: draft.is_external }).eq('id', draft.id)
-        if (error) throw new Error(error.message)
-        const before = new Set(access.filter((a) => a.user_id === draft.id).map((a) => a.project_id))
-        const add = [...draft.projects].filter((id) => !before.has(id)).map((project_id) => ({ project_id, user_id: draft.id! }))
-        const del = [...before].filter((id) => !draft.projects.has(id))
-        if (add.length) { const r = await supabase.from('project_access').insert(add); if (r.error) throw new Error(r.error.message) }
-        for (const project_id of del) { const r = await supabase.from('project_access').delete().eq('project_id', project_id).eq('user_id', draft.id); if (r.error) throw new Error(r.error.message) }
+        await api('update_user', { user_id: draft.id, full_name: draft.full_name, company: draft.company, role: draft.role, is_external: draft.is_external, project_ids: [...draft.projects] })
         setMsg({ kind: 'ok', text: 'Saved.' })
       }
       setDraft(null)
@@ -116,10 +110,13 @@ export default function UsersTab() {
     } finally { setBusy(false) }
   }
 
-  const toggleActive = (u: Profile) =>
-    run(() => callAdmin({ action: 'set_active', user_id: u.id, active: !u.active }), u.active ? `${u.email} can no longer sign in.` : `${u.email} is active again.`)
-  const resetPw = (u: Profile) =>
-    run(async () => { const { error } = await supabase.auth.resetPasswordForEmail(u.email, { redirectTo: window.location.origin }); if (error) throw error }, `Password reset email sent to ${u.email}.`)
+  const toggleActive = (u: UserRow) =>
+    run(() => api('set_active', { user_id: u.id, active: !u.active }), u.active ? `${u.email} can no longer sign in.` : `${u.email} is active again.`)
+  const newLink = (u: UserRow) =>
+    run(async () => {
+      const r = await api<{ link: string; expires_days: number }>('reset_link', { user_id: u.id })
+      setLinkInfo({ email: u.email, link: r.link, days: r.expires_days, kind: u.pending ? 'invite' : 'reset' })
+    }, '')
 
   if (loading) return <p className="p-6 text-slate-500">Loading users…</p>
   return (
@@ -141,11 +138,11 @@ export default function UsersTab() {
                 <td className="p-1.5">{u.full_name}</td><td className="p-1.5">{u.email}</td><td className="p-1.5">{u.company}</td>
                 <td className="p-1.5"><span className={`rounded px-1.5 py-0.5 font-semibold ${u.role === 'admin' ? 'bg-navy text-white' : 'bg-slate-200'}`}>{u.role}</span></td>
                 <td className="p-1.5">{u.is_external ? 'External' : 'Internal'}</td>
-                <td className="p-1.5">{u.active ? 'Active' : 'Disabled'}</td>
-                <td className="p-1.5 text-center">{u.role === 'admin' ? 'all' : projCount(u.id)}</td>
+                <td className="p-1.5">{!u.active ? 'Disabled' : u.pending ? 'Invited (no password yet)' : 'Active'}</td>
+                <td className="p-1.5 text-center">{u.role === 'admin' ? 'all' : u.projects.length}</td>
                 <td className="whitespace-nowrap p-1.5 text-right">
                   <button className="mr-2 text-navy-mid underline" disabled={busy} onClick={() => openEdit(u)}>Edit</button>
-                  <button className="mr-2 text-navy-mid underline" disabled={busy} onClick={() => void resetPw(u)}>Reset password</button>
+                  <button className="mr-2 text-navy-mid underline" disabled={busy} onClick={() => void newLink(u)}>{u.pending ? 'Show invite link' : 'New sign-in link'}</button>
                   {u.id !== me?.id && <button className={`underline ${u.active ? 'text-red-600' : 'text-emerald-700'}`} disabled={busy} onClick={() => void toggleActive(u)}>{u.active ? 'Disable' : 'Enable'}</button>}
                 </td>
               </tr>
@@ -154,6 +151,7 @@ export default function UsersTab() {
         </table>
       </div>
 
+      {linkInfo && <LinkModal info={linkInfo} onClose={() => setLinkInfo(null)} />}
       {draft && (
         <Modal wide title={draft.id ? `Edit ${draft.email}` : 'Invite a user'} onClose={() => setDraft(null)}>
           {mErr && <Notice kind="error">{mErr}</Notice>}
@@ -177,7 +175,7 @@ export default function UsersTab() {
           )}
           <div className="flex justify-end gap-2">
             <button className={btn2Cls} onClick={() => setDraft(null)}>Cancel</button>
-            <button className={btnCls} disabled={busy || (!draft.id && !draft.email.trim())} onClick={() => void saveDraft()}>{busy ? 'Working…' : draft.id ? 'Save' : 'Send invitation'}</button>
+            <button className={btnCls} disabled={busy || (!draft.id && !draft.email.trim())} onClick={() => void saveDraft()}>{busy ? 'Working…' : draft.id ? 'Save' : 'Create invitation'}</button>
           </div>
         </Modal>
       )}

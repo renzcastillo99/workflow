@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { parseTrackerFile, type ImportPayload } from '../lib/excel'
 import { useData } from '../lib/data'
 import { fmtDateTime } from '../lib/format'
@@ -20,8 +20,7 @@ export default function ImportTab() {
   const [history, setHistory] = useState<ImportLog[]>([])
 
   useEffect(() => {
-    supabase.from('import_log').select('*').order('imported_at', { ascending: false }).limit(10)
-      .then(({ data }) => setHistory((data ?? []) as ImportLog[]))
+    api<{ imports: ImportLog[] }>('imports').then((r) => setHistory(r.imports)).catch(() => undefined)
   }, [lastImport])
 
   function clear() {
@@ -36,11 +35,10 @@ export default function ImportTab() {
       const res = await parseTrackerFile(await file.arrayBuffer(), file.name)
       setWarnings(res.warnings)
       if (res.errors.length) return setErrors(res.errors)
-      const { data, error } = await supabase.rpc('import_tracker', { payload: res.payload, dry_run: true })
-      if (error) return setErrors([error.message])
-      if (!data.ok) return setErrors(data.errors as string[])
+      const data = await api<Preview & { ok: boolean; errors?: string[] }>('import', { payload: res.payload, dry_run: true })
+      if (!data.ok) return setErrors(data.errors ?? ['The file could not be imported.'])
       setPayload(res.payload)
-      setPreview(data as Preview)
+      setPreview(data)
     } catch (e) {
       setErrors([e instanceof Error ? e.message : String(e)])
     } finally {
@@ -51,9 +49,15 @@ export default function ImportTab() {
   async function apply() {
     if (!payload) return
     setBusy(true)
-    const { data, error } = await supabase.rpc('import_tracker', { payload, dry_run: false })
+    let data: { ok: boolean; errors?: string[]; added: number; updated: number; removed: number; status_changes: number }
+    try {
+      data = await api('import', { payload, dry_run: false })
+    } catch (e) {
+      setBusy(false)
+      return setErrors([e instanceof Error ? e.message : String(e)])
+    }
     setBusy(false)
-    if (error || !data?.ok) return setErrors(error ? [error.message] : (data.errors as string[]))
+    if (!data.ok) return setErrors(data.errors ?? ['The file could not be imported.'])
     setDone(`Done. ${data.added} added, ${data.updated} changed, ${data.removed} removed, ${data.status_changes} status changes recorded.`)
     clear()
     await reload()

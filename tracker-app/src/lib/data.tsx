@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { supabase } from './supabase'
+import { api } from './api'
 import { computeAll, matchesPerson, peopleIn, summarize, todayISO, type DocC } from './logic'
 import type { Doc, ImportLog, Project, ProjectLinks, Status } from './types'
 
@@ -33,17 +33,6 @@ export const useData = () => {
   return c
 }
 
-async function fetchAllDocs(): Promise<Doc[]> {
-  const out: Doc[] = []
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('documents').select('*').order('sort_order').range(from, from + 999)
-    if (error) throw error
-    out.push(...((data ?? []) as Doc[]))
-    if (!data || data.length < 1000) break
-  }
-  return out
-}
-
 export function DataProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -58,21 +47,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setError(null)
     try {
-      const [p, s, st, l, imp, d] = await Promise.all([
-        supabase.from('projects').select('*').order('name'),
-        supabase.from('statuses').select('*').order('sort_order'),
-        supabase.from('settings').select('due_soon_days').maybeSingle(),
-        supabase.from('project_links').select('*'),
-        supabase.from('import_log').select('*').order('imported_at', { ascending: false }).limit(1),
-        fetchAllDocs(),
-      ])
-      for (const r of [p, s, st, l, imp]) if (r.error) throw r.error
-      setProjects((p.data ?? []) as Project[])
-      setStatuses((s.data ?? []) as Status[])
-      setDueSoon(st.data?.due_soon_days ?? 7)
-      setLinks(new Map(((l.data ?? []) as ProjectLinks[]).map((x) => [x.project_id, x])))
-      setLastImport(((imp.data ?? [])[0] as ImportLog | undefined) ?? null)
-      setRawDocs(d)
+      const r = await api<{ projects: Project[]; statuses: Status[]; due_soon_days: number; links: ProjectLinks[]; last_import: ImportLog | null; documents: Doc[] }>('load')
+      setProjects(r.projects)
+      setStatuses(r.statuses)
+      setDueSoon(r.due_soon_days ?? 7)
+      setLinks(new Map(r.links.map((x) => [x.project_id, x])))
+      setLastImport(r.last_import)
+      setRawDocs(r.documents)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

@@ -69,4 +69,6 @@ export interface Profile {
   role: 'admin' | 'user'
   active: boolean
   is_external: boolean
+  /** invited, but has not chosen a password yet */
+  pending?: boolean
 }

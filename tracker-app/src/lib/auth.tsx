@@ -1,15 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { Session } from '@supabase/supabase-js'
-import { arrivedViaLink, supabase } from './supabase'
+import { api, ApiError, inviteTokenFromUrl } from './api'
 import type { Profile } from './types'
 
+interface ServerStatus { configured: boolean; needs_setup: boolean; setup_enabled: boolean }
+
 interface AuthCtx {
-  session: Session | null
-  profile: Profile | null
   loading: boolean
-  /** set when the user arrived from an invite / password-reset email and must choose a password */
-  linkMode: 'invite' | 'recovery' | null
-  finishLink: () => void
+  server: ServerStatus | null
+  profile: Profile | null
+  /** token from an invite / password link; the user must choose a password */
+  inviteToken: string | null
+  signIn: (email: string, password: string) => Promise<void>
+  firstSetup: (v: { setup_key: string; email: string; full_name: string; password: string }) => Promise<void>
+  acceptInvite: (password: string, full_name?: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -21,54 +24,54 @@ export const useAuth = () => {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
-  const [linkMode, setLinkMode] = useState<'invite' | 'recovery' | null>(arrivedViaLink)
+  const [server, setServer] = useState<ServerStatus | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [inviteToken, setInviteToken] = useState<string | null>(inviteTokenFromUrl)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      if (!data.session) setLoading(false)
-    })
-    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s)
-      if (event === 'PASSWORD_RECOVERY') setLinkMode('recovery')
-      if (!s) {
-        setProfile(null)
-        setLoading(false)
-      }
-    })
-    return () => sub.subscription.unsubscribe()
-  }, [])
-
-  const uid = session?.user.id
-  useEffect(() => {
-    if (!uid) return
     let live = true
-    setLoading(true)
-    supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', uid)
-      .maybeSingle()
-      .then(({ data }) => {
+    ;(async () => {
+      try {
+        const s = await api<ServerStatus>('status')
         if (!live) return
-        setProfile((data as Profile | null) ?? null)
-        setLoading(false)
-      })
-    return () => {
-      live = false
-    }
-  }, [uid])
+        setServer(s)
+        if (s.configured && !s.needs_setup) {
+          try {
+            const me = await api<{ profile: Profile }>('me')
+            if (live) setProfile(me.profile)
+          } catch (e) {
+            if (!(e instanceof ApiError && e.status === 401)) throw e
+          }
+        }
+      } catch {
+        if (live) setServer({ configured: false, needs_setup: false, setup_enabled: false })
+      } finally {
+        if (live) setLoading(false)
+      }
+    })()
+    return () => { live = false }
+  }, [])
 
-  const finishLink = useCallback(() => {
-    setLinkMode(null)
+  const signIn = useCallback(async (email: string, password: string) => {
+    const r = await api<{ profile: Profile }>('login', { email, password })
+    setProfile(r.profile)
+  }, [])
+  const firstSetup = useCallback(async (v: { setup_key: string; email: string; full_name: string; password: string }) => {
+    const r = await api<{ profile: Profile }>('setup', v)
+    setServer((s) => (s ? { ...s, needs_setup: false } : s))
+    setProfile(r.profile)
+  }, [])
+  const acceptInvite = useCallback(async (password: string, full_name?: string) => {
+    const r = await api<{ profile: Profile }>('accept', { token: inviteToken, password, full_name })
+    setProfile(r.profile)
+    setInviteToken(null)
     window.history.replaceState(null, '', window.location.pathname)
-  }, [])
+  }, [inviteToken])
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    await api('logout').catch(() => undefined)
+    setProfile(null)
   }, [])
 
-  return <Ctx.Provider value={{ session, profile, loading, linkMode, finishLink, signOut }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ loading, server, profile, inviteToken, signIn, firstSetup, acceptInvite, signOut }}>{children}</Ctx.Provider>
 }

@@ -4,3 +4,6 @@ dist
 .env.local
 .netlify
 *.log
+
+.dev-data.json
+e2e/out

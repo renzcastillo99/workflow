@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { useData } from '../lib/data'
 import { btn2Cls, btnCls, Card, Field, inputCls, Modal, Notice } from '../components/ui'
 import type { Project } from '../lib/types'
@@ -27,30 +27,24 @@ export default function ProjectsTab() {
     if (!name) return setErr('Project name is required.')
     for (const u of [edit.excel_url, edit.folder_url]) if (u.trim() && !/^https?:\/\//i.test(u.trim())) return setErr('Links must start with https://')
     setBusy(true); setErr('')
-    const row = { name, code: edit.code.trim() || null, client: edit.client.trim() || null, category: edit.category }
-    let id = edit.id
-    if (id) {
-      const { error } = await supabase.from('projects').update(row).eq('id', id)
-      if (error) { setBusy(false); return setErr(error.message) }
-    } else {
-      const { data, error } = await supabase.from('projects').insert(row).select('id').single()
-      if (error || !data) { setBusy(false); return setErr(error?.message ?? 'Could not create the project.') }
-      id = data.id as string
+    try {
+      await api('save_project', { id: edit.id, name, code: edit.code, client: edit.client, category: edit.category, excel_url: edit.excel_url, folder_url: edit.folder_url, external_visible: edit.external_visible })
+    } catch (e) {
+      setBusy(false)
+      return setErr(e instanceof Error ? e.message : String(e))
     }
-    const excel = edit.excel_url.trim() || null, folder = edit.folder_url.trim() || null
-    const { error: le } = excel || folder || edit.external_visible
-      ? await supabase.from('project_links').upsert({ project_id: id, excel_url: excel, folder_url: folder, external_visible: edit.external_visible })
-      : await supabase.from('project_links').delete().eq('project_id', id)
     setBusy(false)
-    if (le) return setErr(le.message)
     setEdit(null)
     await reload()
   }
 
   async function remove(p: Project) {
     if (!window.confirm(`Delete "${p.name}"? This only works if it has no documents.`)) return
-    const { error } = await supabase.from('projects').delete().eq('id', p.id)
-    if (error) return window.alert(/foreign key|violates/i.test(error.message) ? 'This project still has documents. Remove them from the Excel file and upload again first.' : error.message)
+    try {
+      await api('delete_project', { id: p.id })
+    } catch (e) {
+      return window.alert(e instanceof Error ? e.message : String(e))
+    }
     await reload()
   }
 
@@ -86,7 +80,7 @@ export default function ProjectsTab() {
       {edit && (
         <Modal title={edit.id ? 'Edit project' : 'Add project'} onClose={() => setEdit(null)}>
           {err && <Notice kind="error">{err}</Notice>}
-          <Field label="Project name *"><input className={inputCls} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+          <Field label="Project name *" hint={edit.id ? 'The name must match the Excel file, so it can only be set when the project is added.' : undefined}><input className={inputCls} disabled={Boolean(edit.id)} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Project code"><input className={inputCls} value={edit.code} onChange={(e) => setEdit({ ...edit, code: e.target.value })} /></Field>
             <Field label="Category">
