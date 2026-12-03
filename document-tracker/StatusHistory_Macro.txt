@@ -1,0 +1,62 @@
+STATUS HISTORY MACRO  (optional - logs every status change automatically)
+=========================================================================
+WHAT IT DOES
+  Whenever someone changes a cell in the Status column of the "Log" tab,
+  it adds one line to the "Status History" tab:
+  date/time, project, document ref, revision, old status, new status, who.
+
+HOW TO INSTALL (desktop Excel only - one time)
+  1. Open Document_Submission_Tracker.xlsx in desktop Excel.
+  2. Right-click the "Log" tab at the bottom > View Code.
+  3. Paste everything between the two ==== lines below into the white code window.
+  4. Close the code window.
+  5. File > Save As > "Excel Macro-Enabled Workbook (*.xlsm)".
+  6. Everyone who edits must open the .xlsm in desktop Excel and click "Enable Content".
+
+LIMITS
+  - Macros do NOT run in Excel for the web or the mobile app. Edits made there are not logged.
+    (Backup: Review > Show Changes, if your Microsoft 365 has it and the file is on OneDrive;
+     or add the line manually in the "Status History" tab.)
+  - NOT TESTED in real Excel by the author of this file. Try it on a copy first.
+  - Layout assumption: Status = column O, Project = column B, Doc Ref = column C,
+    Revision = column E, data starts at row 6. If you insert columns, change the numbers below.
+
+==== COPY FROM THE NEXT LINE ====
+Option Explicit
+
+Private oldStatus As String
+
+' Remember the status that was in the cell BEFORE it gets edited
+Private Sub Worksheet_SelectionChange(ByVal Target As Range)
+    If Target.Cells.CountLarge = 1 Then
+        If Target.Column = 15 And Target.Row >= 6 Then oldStatus = CStr(Target.Value)
+    End If
+End Sub
+
+' Write a line to "Status History" when the status changes
+Private Sub Worksheet_Change(ByVal Target As Range)
+    Dim h As Worksheet, r As Long
+    If Target.Cells.CountLarge <> 1 Then Exit Sub
+    If Target.Column <> 15 Or Target.Row < 6 Then Exit Sub
+    If CStr(Target.Value) = oldStatus Then Exit Sub
+    If Me.Cells(Target.Row, 3).Value = "" Then Exit Sub   ' ignore rows with no Document Ref
+
+    On Error GoTo CleanUp
+    Application.EnableEvents = False
+    Set h = ThisWorkbook.Worksheets("Status History")
+    r = h.Cells(h.Rows.Count, 1).End(xlUp).Row + 1
+    If r < 5 Then r = 5
+
+    h.Cells(r, 1).Value = Now                              ' date & time
+    h.Cells(r, 2).Value = Me.Cells(Target.Row, 2).Value    ' project
+    h.Cells(r, 3).Value = Me.Cells(Target.Row, 3).Value    ' document ref
+    h.Cells(r, 4).Value = Me.Cells(Target.Row, 5).Value    ' revision
+    h.Cells(r, 5).Value = oldStatus                        ' previous status
+    h.Cells(r, 6).Value = Target.Value                     ' new status
+    h.Cells(r, 7).Value = Environ("Username")              ' changed by (Windows user)
+    oldStatus = CStr(Target.Value)
+
+CleanUp:
+    Application.EnableEvents = True
+End Sub
+==== STOP COPYING AT THE LINE ABOVE ====
