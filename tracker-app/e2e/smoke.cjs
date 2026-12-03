@@ -101,6 +101,31 @@ async function newPage(browser) {
     await page.screenshot({ path: path.join(DIR, 'report.png'), fullPage: true })
     await page.pdf({ path: path.join(DIR, 'report.pdf'), landscape: true, format: 'A4', printBackground: true })
 
+    // ---------------- folder check (whole folder with subfolders, matched to the tracker by file name)
+    {
+      const fs = require('fs'), os = require('os')
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'folder-')) + '/Project Docs'
+      for (const f of [
+        'Submitted/Electrical/MMSP-EP-106-ZWD-PRC-TECH-PSD-000004_RevA.pdf', 'Working/MMSP-EP-106-ZWD-SCH-TECH-PSD-000002_RevA.pdf',
+        'Approved/TCS-C5-DWG-002_RevA.pdf', 'Approved/MMSP-EP-106-ZWD-CAL-TECH-PSD-000005_A.pdf', 'Approved/MMSP-EP-106-ZWD-SPC-TECH-PSD-000006_RevA.pdf',
+        'Misc/deep/deeper/random-notes.docx', 'Misc/MMSP-EP-106-ZWD-DWG-TECH-PSD-000001.pdf', 'Misc/Thumbs.db',
+      ]) { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), 'x') }
+      await page.click('nav >> text=Folder check')
+      await page.waitForSelector('text=Folder check: compare a folder with the tracker')
+      await page.setInputFiles('input[type=file]', root)
+      await page.waitForSelector('text=FOLDER CHECK – FILES vs TRACKER')
+      const tiles = await page.$$eval('div.text-3xl', (e) => e.map((x) => x.textContent))
+      check('folder check tiles: 7 files, 2 ok, 1 move, 1 early, 8 no file, 1 orphan, 1 ambiguous', tiles.join(',') === '7,2,1,1,8,1,1', tiles.join(','))
+      check('subfolders were read (deep file is listed)', await page.isVisible('text=random-notes.docx'))
+      check('approved doc outside Approved folder is listed to move', await page.isVisible('section:has-text("MOVE THE FILE") >> text=MMSP-EP-106-ZWD-SCH-TECH-PSD-000002'))
+      check('system file skipped', await page.isVisible('text=1 system file(s)'))
+      await page.screenshot({ path: path.join(DIR, 'foldercheck.png'), fullPage: true })
+      await page.pdf({ path: path.join(DIR, 'foldercheck.pdf'), landscape: true, format: 'A4', printBackground: true })
+      await page.uncheck('label.flex:has-text("No revision needed") input')
+      const t2 = await page.$$eval('div.text-3xl', (e) => e.map((x) => x.textContent))
+      check('un-ticking "No revision needed" makes that file an early move (ok 1, early 2)', t2.join(',') === '7,1,1,2,8,1,1', t2.join(','))
+    }
+
     // ---------------- project links
     await page.click('nav >> text=Admin')
     await page.click('a:has-text("Projects & links")')
@@ -151,6 +176,7 @@ async function newPage(browser) {
     const kpis = await page.$$eval('div.text-4xl', (els) => els.map((e) => e.textContent))
     check('external sees only MMSP (9 documents)', kpis[0] === '9', kpis.join(','))
     check('external has no Admin tab', !(await page.isVisible('nav >> text=Admin')))
+    check('external has no Folder check tab', !(await page.isVisible('nav >> text=Folder check')))
     check('external sees the project links (marked visible)', (await page.$$('a[href^="https://example.sharepoint.com"]')).length >= 2)
     const opts = await page.$$eval('select >> nth=0 >> option', (o) => o.length)
     check('external project filter has only their project', opts === 2, String(opts))

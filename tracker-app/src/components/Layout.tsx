@@ -18,6 +18,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <NavLink to="/" end className={link}>Dashboard</NavLink>
             <NavLink to="/documents" className={link}>Documents</NavLink>
             <NavLink to="/report" className={link}>Report</NavLink>
+            {(profile?.role === 'admin' || !profile?.is_external) && <NavLink to="/folder-check" className={link}>Folder check</NavLink>}
             {profile?.role === 'admin' && <NavLink to="/admin" className={link}>Admin</NavLink>}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-xs text-white/80">
