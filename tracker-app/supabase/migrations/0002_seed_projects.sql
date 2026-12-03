@@ -1,0 +1,30 @@
+-- Project master list, taken from the O&M Folder Structure file (unique projects).
+-- Safe to re-run: existing names are skipped.
+insert into public.projects (category, code, name, client) values
+ ('ACTIVE',   'BIL-1010129', 'Subcontract Agreement for the Metro Manila Subway Project (MMSP)', null),
+ ('ACTIVE',   'BIL-1007698', '2026 Second Line Maintenance Agreement', 'NLEX CORPORATION'),
+ ('ACTIVE',   'BIL-1010276', '2026 CALAX -TCS SECOND LINE PREVENTIVE & CORRECTIVE MAINTENANCE SERVICES', 'MPCALA HOLDINGS INC'),
+ ('ACTIVE',   'BIL-1007716', 'TCS for C5 South Link Expressway', 'CAVITEX INFRASTRUCTURE CORP'),
+ ('ACTIVE',   'BIL-1007627', 'Dismantling of Old Procyon Antennas & Supply, Installation, Testing and Commissioning of Neology RFID', null),
+ ('ACTIVE',   'BIL-1009342', 'TCS RFID Antenna Replacement at the Entry & Exit Lanes of CALAX Greenfield Toll Plaza', null),
+ ('ACTIVE',   'BIL-1009352', 'MHI- TCS ENHANCEMENT FOR NEW ACCREDITATION, VALIDITY & REPORTS', 'MPCALA HOLDINGS INC'),
+ ('ACTIVE',   'BIL-1009353', 'CIC- TCS ENHANCEMENT FOR NEW ACCREDITATION, VALIDITY & REPORTS', 'CAVITEX INFRASTRUCTURE CORP'),
+ ('ACTIVE',   'BIL-1011017', 'Intercompany Agreement for Inhabit Facade Engineering', null),
+ ('ACTIVE',   'BIL-1011033', 'Intercompany Agreement for Inhabit Singapore', null),
+ ('ACTIVE',   'NON-MIGRATED', 'CAVITEX TCS Migration Project', null),
+ ('ACTIVE',   'NON-MIGRATED', 'Toll Collection System (TCS) Account Management System Enhancements for CIC', null),
+ ('ACTIVE',   'NON-MIGRATED', 'Toll Collection System (TCS) Account Management System Enhancements for MHI', null),
+ ('ACTIVE',   'NON-MIGRATED', 'Toll Collection System (TCS) Lane Conversion At Greenfield Toll Plaza X02', null),
+ ('ACTIVE',   'NON-MIGRATED', 'Toll Collection System (TCS) Paranaque Toll Plaza Lanes PS01 & PN20 Conversion', null),
+ ('ACTIVE',   'PH03221PH_PH01_NLXOM', 'OPER. MAINTENANCE CONSULT.AGREEMENT [PH03221PH_PH01_NLXOM]', null),
+ ('ACTIVE',   'PH03221PH_PH01_NLXSL', 'NLEX SLEX CONNECTOR ROAD [PH03221PH_PH01_NLXSL]', null),
+ ('ACTIVE',   'PH03221PH_PH13_ADVIS', 'MUNTINLUPA - CAVITE EXPRESSW. - OPS ADVISORY CONTR [PH03221PH_PH13_ADVIS]', null),
+ ('ACTIVE',   'PH03221PH_PH13_MAINT', 'MUNTINLUPA - CAVITE EXPRESSWAY - MAINTENANCE CONTR [PH03221PH_PH13_MAINT]', null),
+ ('ACTIVE',   'PH03221PH_PH24_CALAX', 'CALABARZON LAGUNA EXPRESSWAY CALAEX PROJECT [PH03221PH_PH24_CALAX]', 'NLEX CORPORATION'),
+ ('SPARES',   'BIL-1007700', '2026 NLEX FOE Spares', 'NLEX CORPORATION'),
+ ('SPARES',   'BIL-1007703', '2026 CAVITEX FOE Spares', 'CAVITEX INFRASTRUCTURE CORP'),
+ ('SPARES',   'BIL-1007704', '2026 CALAEX FOE Spares', 'NLEX CORPORATION'),
+ ('SPARES',   'BIL-1009346', '2026 NLEX FOE Spares (EUR)', 'NLEX CORPORATION'),
+ ('INACTIVE', 'NON-MIGRATED', 'MCX Toll Collection System (TCS) Migration Project', null),
+ ('INACTIVE', 'PH03221PH_MLFF_NLEX', 'MLFF-NLEX Expressways - (Turnkey+SSM) [PH03221PH_MLFF_NLEX]', null)
+on conflict (name) do nothing;
