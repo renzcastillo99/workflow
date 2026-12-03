@@ -44,6 +44,16 @@ const DATE_FIELDS = ['submission_date', 'comments_due_date', 'response_date', 'r
 
 export interface ImportSummary {
   total: number; added: number; updated: number; removed: number; status_changes: number; new_projects: number; first_load: boolean
+  /** statuses that were not known yet and were added (with the "whose turn" the app guessed) */
+  new_statuses: { name: string; court: string }[]
+}
+
+/** best guess of whose turn a new status is, from its name */
+export function inferCourt(name: string): 'client' | 'egis' | 'closed' {
+  const n = name.toLowerCase()
+  if (/not\s+approved|reject|revis|resubmit|comment|repl(y|ied)|re-?issue|rework/.test(n)) return 'egis'
+  if (/approved|no revision|cancel|closed|void|supersed|withdrawn|accepted/.test(n)) return 'closed'
+  return 'client'
 }
 export type ImportOutcome =
   | { ok: false; errors: string[]; error_count: number }
@@ -78,14 +88,14 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
   // ------------------------------------------------------------ validation
   if (rows.length === 0) errors.push('No document rows were found in the file, so nothing was imported.')
   const knownProjects = new Set([...filePr.map((p) => p.name), ...current.projects.map((p) => p.name)])
-  const knownStatuses = new Set(haveSt ? fileSt.map((x) => x.name) : current.statuses.map((x) => x.name))
+  const knownStatuses = new Set(fileSt.map((x) => x.name))
   for (const r of rows) {
     if (!r.project_name) errors.push(`Row ${r.ord}: Project is empty`)
     else if (!knownProjects.has(r.project_name)) errors.push(`Row ${r.ord}: project "${r.project_name}" is not in the Projects tab of the Excel file`)
     if (!r.doc_ref) errors.push(`Row ${r.ord}: Document Ref. No. is empty`)
-    if (!r.title) errors.push(`Row ${r.ord}: Document Title is empty`)
     // an empty Status is allowed: the document has not been submitted yet and is shown as "No status"
-    if (r.status && !knownStatuses.has(r.status)) errors.push(`Row ${r.ord}: status "${r.status}" is not in the Lists tab of the Excel file`)
+    // with no Lists tab in the file, an unknown status is added automatically (see new_statuses)
+    if (r.status && haveSt && !knownStatuses.has(r.status)) errors.push(`Row ${r.ord}: status "${r.status}" is not in the Lists tab of the Excel file`)
     for (const f of DATE_FIELDS) if (r[f] && !DATE_RE.test(r[f] as string)) errors.push(`Row ${r.ord}: ${f.replace(/_/g, ' ')} "${r[f]}" is not a valid date`)
   }
   for (const x of fileSt) if (!['client', 'egis', 'closed'].includes(x.court)) errors.push(`Status "${x.name}": whose court must be Client, EGIS or Closed`)
@@ -94,7 +104,6 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
   // ------------------------------------------------------------ apply (on a copy)
   const data: Data = JSON.parse(JSON.stringify(current))
   const nowIso = now.toISOString()
-  const first_load = data.documents.length === 0
 
   let new_projects = 0
   for (const p of filePr) {
@@ -112,6 +121,17 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
   const due = payload.due_soon_days === null || payload.due_soon_days === undefined ? NaN : Number(payload.due_soon_days)
   if (Number.isInteger(due) && due >= 0 && due <= 60) data.due_soon_days = due
 
+  // a status that is not known yet (file without a Lists tab) is added, with a guess of whose turn it is
+  const new_statuses: { name: string; court: string }[] = []
+  if (!haveSt) {
+    for (const name of [...new Set(rows.map((r) => r.status).filter(Boolean))]) {
+      if (data.statuses.some((x) => x.name === name)) continue
+      const court = inferCourt(name)
+      data.statuses.push({ name, court, sort_order: Math.max(0, ...data.statuses.map((x) => x.sort_order)) + 1 })
+      new_statuses.push({ name, court })
+    }
+  }
+
   const projId = new Map(data.projects.map((p) => [p.name, p.id]))
   const seen = new Map<string, number>()
   const incoming = rows
@@ -126,7 +146,13 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
       return { row_key, project_id, ord: r.ord, r }
     })
 
-  const old = new Map(data.documents.map((d) => [d.row_key, d]))
+  // A file only replaces the projects it contains. Other projects' documents are left alone,
+  // so one Excel file per project can be uploaded one after the other.
+  const touched = new Set(incoming.map((i) => i.project_id))
+  const firstProjects = new Set([...touched].filter((pid) => !data.documents.some((d) => d.project_id === pid)))
+  const first_load = firstProjects.size === touched.size
+  const others = data.documents.filter((d) => !touched.has(d.project_id))
+  const old = new Map(data.documents.filter((d) => touched.has(d.project_id)).map((d) => [d.row_key, d]))
   const keys = new Set(incoming.map((i) => i.row_key))
   let added = 0, updated = 0, status_changes = 0
   const history = data.history
@@ -141,7 +167,7 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
       const doc: StoredDoc = { id: 'd_' + sha256(row_key).slice(0, 16), row_key, ...vals, sort_order: ord, updated_at: nowIso }
       docs.push(doc)
       added++
-      if (!first_load) history.push({ doc_id: doc.id, changed_at: nowIso, changed_by_name: actor.name, old_status: null, new_status: doc.status })
+      if (!firstProjects.has(project_id)) history.push({ doc_id: doc.id, changed_at: nowIso, changed_by_name: actor.name, old_status: null, new_status: doc.status })
     } else {
       const changed = FIELDS.some((f) => (ex[f] ?? null) !== (vals[f] ?? null))
       if (changed) updated++
@@ -152,18 +178,18 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
       docs.push({ ...ex, ...vals, sort_order: ord, updated_at: changed ? nowIso : ex.updated_at })
     }
   }
-  const removedDocs = data.documents.filter((d) => !keys.has(d.row_key))
+  const removedDocs = data.documents.filter((d) => touched.has(d.project_id) && !keys.has(d.row_key))
   const removedIds = new Set(removedDocs.map((d) => d.id))
   data.history = history.filter((h) => !removedIds.has(h.doc_id))
-  data.documents = docs
+  data.documents = [...others, ...docs]
 
   if (haveSt) {
     const inFile = new Set(fileSt.map((x) => x.name))
-    const used = new Set(docs.map((d) => d.status))
+    const used = new Set(data.documents.map((d) => d.status))
     data.statuses = data.statuses.filter((x) => inFile.has(x.name) || used.has(x.name))
   }
   data.statuses.sort((a, b) => a.sort_order - b.sort_order)
 
-  const summary: ImportSummary = { total: rows.length, added, updated, removed: removedDocs.length, status_changes, new_projects, first_load }
+  const summary: ImportSummary = { total: rows.length, added, updated, removed: removedDocs.length, status_changes, new_projects, first_load, new_statuses }
   return { ok: true, summary, data }
 }

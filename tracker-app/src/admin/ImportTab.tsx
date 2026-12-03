@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
-import { parseTrackerFile, type ImportPayload } from '../lib/excel'
+import { parseTrackerFile, type ImportPayload, type ParseResult } from '../lib/excel'
 import { useData } from '../lib/data'
 import { fmtDateTime } from '../lib/format'
-import { btn2Cls, btnCls, Card, Notice } from '../components/ui'
+import { btn2Cls, btnCls, Card, inputCls, Notice } from '../components/ui'
 import type { ImportLog } from '../lib/types'
 
-interface Preview { added: number; updated: number; removed: number; status_changes: number; new_projects: number; total: number; first_load: boolean }
+interface Preview { added: number; updated: number; removed: number; status_changes: number; new_projects: number; total: number; first_load: boolean; new_statuses?: { name: string; court: string }[] }
+const COURT_LABEL: Record<string, string> = { client: 'waiting on the client', egis: 'waiting on EGIS', closed: 'closed' }
 
 export default function ImportTab() {
   const { reload, lastImport } = useData()
@@ -18,23 +19,41 @@ export default function ImportTab() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [history, setHistory] = useState<ImportLog[]>([])
+  const [file, setFile] = useState<{ buf: ArrayBuffer; name: string } | null>(null)
+  const [needProject, setNeedProject] = useState<{ suggested: string } | null>(null)
+  const [projectName, setProjectName] = useState('')
+  const [readInfo, setReadInfo] = useState<ParseResult | null>(null)
 
   useEffect(() => {
     api<{ imports: ImportLog[] }>('imports').then((r) => setHistory(r.imports)).catch(() => undefined)
   }, [lastImport])
 
   function clear() {
-    setPayload(null); setErrors([]); setWarnings([]); setPreview(null)
+    setPayload(null); setErrors([]); setWarnings([]); setPreview(null); setFile(null); setNeedProject(null); setReadInfo(null)
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  async function pick(file: File | undefined) {
-    if (!file) return
-    clear(); setDone(null); setBusy(true)
+  async function pick(f: File | undefined) {
+    if (!f) return
+    clear(); setDone(null)
+    const buf = await f.arrayBuffer()
+    setFile({ buf, name: f.name })
+    await readFile(buf, f.name, undefined)
+  }
+
+  /** read the Excel file in the browser, then ask the server for a preview (nothing is saved yet) */
+  async function readFile(buf: ArrayBuffer, name: string, project: string | undefined) {
+    setBusy(true); setErrors([]); setPreview(null); setPayload(null)
     try {
-      const res = await parseTrackerFile(await file.arrayBuffer(), file.name)
-      setWarnings(res.warnings)
+      const res = await parseTrackerFile(buf, name, { project })
+      setWarnings(res.warnings); setReadInfo(res)
       if (res.errors.length) return setErrors(res.errors)
+      if (res.needsProject) {
+        setNeedProject({ suggested: res.suggestedProject ?? '' })
+        setProjectName((p) => p || res.suggestedProject || '')
+        return
+      }
+      setNeedProject(null)
       const data = await api<Preview & { ok: boolean; errors?: string[] }>('import', { payload: res.payload, dry_run: true })
       if (!data.ok) return setErrors(data.errors ?? ['The file could not be imported.'])
       setPayload(res.payload)
@@ -68,7 +87,8 @@ export default function ImportTab() {
       <Card title="Update the web app from the Excel tracker">
         <ol className="mb-3 list-decimal pl-5 text-sm text-slate-600">
           <li>Owners keep updating the Excel tracker as usual (Excel stays the source of truth).</li>
-          <li>Choose the updated <b>.xlsx</b> file below. You will see a preview first; nothing changes until you confirm.</li>
+          <li>Choose the updated <b>.xlsx</b> file below. The app finds the list of documents by its column headings (the tab can be called “Log”, “Outgoing”…). You will see a preview first; nothing changes until you confirm.</li>
+          <li>You can upload <b>one file per project</b>, one after the other. A file only replaces the projects it contains.</li>
           <li>Everyone sees the new data right away. Status changes since the last upload are added to each document's history.</li>
         </ol>
         {done && <Notice kind="ok">{done}</Notice>}
@@ -82,17 +102,41 @@ export default function ImportTab() {
         <input ref={fileRef} type="file" accept=".xlsx" disabled={busy} className="block text-sm" onChange={(e) => void pick(e.target.files?.[0])} />
         {busy && <p className="mt-2 text-sm text-slate-500">Working…</p>}
 
+        {needProject && file && (
+          <div className="mt-4 rounded border border-sky-200 bg-sky-50 p-3">
+            <p className="mb-2 text-sm"><b>This file has no “Project” column.</b> Which project do all its documents belong to?</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[16rem] flex-1"><input className={inputCls} value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Project name, e.g. MLFF" /></div>
+              <button className={btnCls} disabled={busy || !projectName.trim()} onClick={() => void readFile(file.buf, file.name, projectName.trim())}>Continue</button>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Use the same name every time you upload this project's file, so it updates the same project.</p>
+          </div>
+        )}
+
+        {readInfo && readInfo.columns && (
+          <details className="mt-3 text-sm text-slate-600">
+            <summary className="cursor-pointer">How the file was read: tab “{readInfo.sheetName}”, headings on row {readInfo.headerRow}, {readInfo.columns.length} columns recognized</summary>
+            <ul className="mt-1 grid gap-x-4 pl-5 sm:grid-cols-2">
+              {readInfo.columns.map((c) => <li key={c.field} className="list-disc text-xs"><b>{c.field.replace(/_/g, ' ')}</b> ← “{c.header}”</li>)}
+            </ul>
+            {readInfo.ignoredHeaders && readInfo.ignoredHeaders.length > 0 && <p className="mt-1 text-xs text-slate-500">Not used: {readInfo.ignoredHeaders.map((h) => `“${h}”`).join(', ')}.</p>}
+          </details>
+        )}
+
         {preview && payload && (
           <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3">
             <h4 className="mb-2 text-sm font-bold text-navy">Preview — {payload.file_name}</h4>
-            {preview.first_load && <Notice kind="info">First upload: this becomes the starting point. No status history is created for it.</Notice>}
+            {preview.first_load && <Notice kind="info">First upload for these projects: this becomes the starting point. No status history is created for it.</Notice>}
             <ul className="mb-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
               {([['Rows in file', preview.total], ['New', preview.added], ['Changed', preview.updated], ['Removed', preview.removed], ['Status changes', preview.status_changes]] as [string, number][]).map(([k, v]) => (
                 <li key={k} className="rounded bg-white p-2 text-center shadow-sm"><div className="text-2xl font-bold text-navy">{v}</div><div className="text-xs text-slate-500">{k}</div></li>
               ))}
             </ul>
+            {preview.new_statuses && preview.new_statuses.length > 0 && (
+              <p className="mb-2 text-sm text-amber-700">New status(es) found in the file and added: {preview.new_statuses.map((x) => `“${x.name}” (${COURT_LABEL[x.court] ?? x.court})`).join(', ')}. The “waiting on” side is a guess from the name.</p>
+            )}
             {preview.new_projects > 0 && <p className="mb-2 text-sm text-amber-700">{preview.new_projects} new project(s) will be created. Remember to give users access to them.</p>}
-            {preview.removed > 0 && <p className="mb-2 text-sm text-amber-700">⚠ {preview.removed} document(s) are in the app but no longer in the file; they will be removed (and their history).</p>}
+            {preview.removed > 0 && <p className="mb-2 text-sm text-amber-700">⚠ {preview.removed} document(s) are in the app, in the projects of this file, but no longer in the file. They will be removed (and their history).</p>}
             <div className="flex gap-2">
               <button className={btnCls} disabled={busy} onClick={() => void apply()}>Confirm &amp; update the app</button>
               <button className={btn2Cls} disabled={busy} onClick={clear}>Cancel</button>

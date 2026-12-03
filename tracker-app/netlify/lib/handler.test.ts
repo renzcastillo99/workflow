@@ -143,15 +143,41 @@ describe('import', () => {
     const d1 = (await admin.call({ action: 'load' })).body.documents.find((d: any) => d.doc_ref === 'DOC-1')
     expect((await admin.call({ action: 'history', doc_id: d1.id })).body.history[0]).toMatchObject({ old_status: '', new_status: 'Approved' })
   })
+  it('accepts rows with no title', async () => {
+    const admin = await adminClient()
+    expect((await admin.call({ action: 'import', payload: payload([row({ title: '' })]) })).body).toMatchObject({ ok: true, added: 1 })
+  })
+  it('one file per project: a file only replaces the projects it contains, each project has its own baseline', async () => {
+    const admin = await adminClient()
+    await admin.call({ action: 'import', payload: payload([row({}), row({ ord: 2, doc_ref: 'DOC-2' })]) })               // MMSP file
+    const t = await admin.call({ action: 'import', payload: payload([row({ project: 'TCS', doc_ref: 'T-1' })]) })        // TCS file
+    expect(t.body).toMatchObject({ ok: true, first_load: true, added: 1, removed: 0 })                                    // MMSP untouched
+    expect((await admin.call({ action: 'load' })).body.documents).toHaveLength(3)
+    const t2 = await admin.call({ action: 'import', payload: payload([row({ project: 'TCS', doc_ref: 'T-1', status: 'Approved' }), row({ project: 'TCS', ord: 2, doc_ref: 'T-2' })]) })
+    expect(t2.body).toMatchObject({ ok: true, first_load: false, added: 1, removed: 0, status_changes: 1 })
+    const l = (await admin.call({ action: 'load' })).body
+    expect(l.documents.filter((d: any) => d.doc_ref.startsWith('DOC'))).toHaveLength(2)
+    const m = await admin.call({ action: 'import', payload: payload([row({})]) })                                         // MMSP file again, DOC-2 gone
+    expect(m.body).toMatchObject({ added: 0, removed: 1 })
+    expect((await admin.call({ action: 'load' })).body.documents.filter((d: any) => d.doc_ref.startsWith('T-'))).toHaveLength(2)
+  })
+  it('a file without a Lists tab: new statuses are added automatically with a guessed court', async () => {
+    const admin = await adminClient()
+    const r = await admin.call({ action: 'import', payload: payload([row({ status: 'Not Approved' }), row({ ord: 2, doc_ref: 'D2', status: 'For Review' }), row({ ord: 3, doc_ref: 'D3', status: 'Cancelled' })]) })
+    expect(r.body.ok).toBe(true)
+    expect(r.body.new_statuses).toEqual([{ name: 'Not Approved', court: 'egis' }, { name: 'For Review', court: 'client' }])
+    const l = (await admin.call({ action: 'load' })).body
+    expect(l.statuses.find((x: any) => x.name === 'Not Approved').court).toBe('egis')
+  })
   it('rejects bad files and writes nothing', async () => {
     const admin = await adminClient()
     const empty = await admin.call({ action: 'import', payload: payload([]) })
     expect(empty.body.ok).toBe(false)
-    const bad = await admin.call({ action: 'import', payload: payload([row({ project: 'Nope' }), row({ ord: 2, status: 'Weird' }), row({ ord: 3, title: '' }), row({ ord: 4, submission_date: '03/12/2026' })]) })
+    const bad = await admin.call({ action: 'import', payload: payload([row({ project: 'Nope' }), row({ ord: 2, status: 'Weird' }), row({ ord: 3, doc_ref: '' }), row({ ord: 4, submission_date: '03/12/2026' })], { statuses: [{ name: 'Submitted', court: 'client', sort_order: 1 }] }) })
     expect(bad.body.ok).toBe(false)
     expect(bad.body.errors.join('\n')).toMatch(/project "Nope".*not in the Projects tab/)
     expect(bad.body.errors.join('\n')).toMatch(/status "Weird".*not in the Lists tab/)
-    expect(bad.body.errors.join('\n')).toMatch(/Title is empty/)
+    expect(bad.body.errors.join('\n')).toMatch(/Ref\. No\. is empty/)
     expect(bad.body.errors.join('\n')).toMatch(/not a valid date/)
     expect((await admin.call({ action: 'load' })).body.documents).toHaveLength(0)
     const court = await admin.call({ action: 'import', payload: payload([row({})], { statuses: [{ name: 'Submitted', court: 'mars', sort_order: 1 }] }) })

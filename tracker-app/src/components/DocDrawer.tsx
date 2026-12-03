@@ -29,7 +29,7 @@ export default function DocDrawer({ doc, onClose }: { doc: DocC; onClose: () => 
     ['Owner', doc.owner ?? ''], ['Members', doc.members ?? ''],
   ]
   return (
-    <Modal title={doc.title} onClose={onClose} wide>
+    <Modal title={doc.title || doc.doc_ref} onClose={onClose} wide>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <span className="rounded bg-slate-100 px-2 py-1 text-sm font-semibold">{doc.status}</span>
         <FlagBadge flag={doc.flag} />

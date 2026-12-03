@@ -74,7 +74,9 @@ The report lists: **A.** tracker rows with no file found, **B.** files not in th
 - **Size:** an upload travels in one request (about 6 MB maximum), which is several thousand document rows.
 - **Security:** passwords are stored hashed (scrypt), logins use an HttpOnly signed cookie, 5 wrong passwords lock the account for 15 minutes, and the server checks every request. To sign **everyone** out, change `SESSION_SECRET`.
 - **Documents without a status** (not submitted yet) are accepted. They show as *No status* in the tables and *(No status yet)* in the status chart.
-- **File rules:** the importer expects the tracker's layout (Log header on row 5, data from row 6; Projects tab; Lists tab). An empty file, or one with unknown projects/statuses/dates, is rejected and nothing is changed.
+- **How the Excel file is read:** the app finds the document list by its **column headings**, not by position. The tab can be called "Log", "Outgoing" or anything else, and the headings can be on any of the first 25 rows. It looks for headings such as *Document Ref. No.*, *Document Title*, *Revision*, *Status*, *Transmittal No.*, *Submission Date*, *Comments Due Date*, *Response Date*, *Reply Due Date*, *Reply Date*, *Owner*, *Members* and *Remarks*. Only *Document Ref. No.* is required. After choosing a file, "How the file was read" shows which column was used for what.
+- **One file per project:** if the file has no *Project* column, the app asks which project the rows belong to (use the same name each time). A file only replaces the projects it contains, so you can upload the project files one after the other without losing the others.
+- **Statuses:** if the file has no *Lists* tab, new status names are added automatically and the app guesses whose turn they are from the name (for example "Not approved" counts as waiting on EGIS). The preview shows these. A date it cannot read becomes empty and is listed as a note. A row without a Document Ref. No. is skipped (and listed).
 - **Delay logic** (overdue, due soon, whose court) is the same as the Excel dashboard. The "due soon" days come from the Excel *Lists* tab.
 
 ## Local development

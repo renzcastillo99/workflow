@@ -126,6 +126,45 @@ async function newPage(browser) {
       await page.pdf({ path: path.join(DIR, 'foldercheck.pdf'), landscape: true, format: 'A4', printBackground: true })
     }
 
+    // ---------------- a second file in the "Outgoing" layout: other tab name, header on row 5, no Project / Status columns
+    {
+      const ExcelJS = require(APP + '/node_modules/exceljs')
+      const fs = require('fs')
+      const os = require('os')
+      const wb = new ExcelJS.Workbook()
+      wb.addWorksheet('Cover page').getCell('B2').value = 'MLFF'
+      const ws = wb.addWorksheet('Outgoing')
+      ws.getCell('C1').value = 'MLFF OUTGOING DOCUMENT LOG'
+      ;['Document Ref. NO.', 'Document Title', 'Revision', '(Digital/ Printed copy)', 'Document Type', '(Sub-project area)', 'Transmittal No.'].forEach((h, i) => { ws.getCell(5, 3 + i).value = h })
+      ;[['MLFF-EGIS-IN-PRO-HSE-000031', '', '', 'Printed Copy', 'Procedure', 'EHSS', ''],
+        ['MLFF-EGIS_IN-PLA-HSE-000002', 'Emergency Preparedness and Response Plan', 'V01-00', 'Printed Copy', 'Procedure', 'EHSS', 'MLFF-EGIS_IN-TRA-MAN-000494'],
+        ['MLFF-EGIS-IN-PRO-HSE-000020', 'Safety Guidelines on Testing and Commissioning', 'V01-00', 'Printed Copy', 'Procedure', 'EHSS', 'MLFF-EGIS_IN-TRA-MAN-000495']]
+        .forEach((r, i) => r.forEach((v, c) => { ws.getCell(8 + i, 3 + c).value = v }))
+      const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mlff-')), 'MLFF_Outgoing.xlsx')
+      await wb.xlsx.writeFile(f)
+      await page.click('nav >> text=Admin')
+      await page.click('a:has-text("Upload Excel")')
+      await page.waitForSelector('text=Update the web app from the Excel tracker')
+      await page.setInputFiles('input[type=file]', f)
+      await page.waitForSelector('text=This file has no “Project” column')
+      check('file without a Project column asks which project it is', true)
+      await page.fill('input[placeholder^="Project name"]', 'MLFF')
+      await page.click('button:has-text("Continue")')
+      await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
+      check('"Outgoing" tab and header row 5 were found', await page.isVisible('text=tab “Outgoing”, headings on row 5'))
+      const t = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
+      check('preview: 3 rows, 3 new, 0 removed (the first project is untouched)', t[0] === '3' && t[1] === '3' && t[3] === '0', t.join(','))
+      await page.click('text=Confirm & update the app')
+      await page.waitForSelector('text=Done. 3 added')
+      await page.click('nav >> text=Dashboard')
+      await page.waitForSelector('text=TOTAL SUBMITTED')
+      const k = await page.$$eval('div.text-4xl', (els) => els.map((e) => e.textContent))
+      check('dashboard now has 17 documents (14 + 3), nothing was removed', k[0] === '17', k.join(','))
+      await page.click('nav >> text=Documents')
+      await page.waitForSelector('text=17 of 17 documents')
+      check('documents without a status show as "No status"', (await page.$$('text=No status')).length >= 3)
+    }
+
     // ---------------- project links
     await page.click('nav >> text=Admin')
     await page.click('a:has-text("Projects & links")')

@@ -36,7 +36,16 @@ export interface ParseResult {
   payload: ImportPayload
   errors: string[]
   warnings: string[]
+  /** the file has no Project column: the admin must say which project all the rows belong to */
+  needsProject?: boolean
+  suggestedProject?: string
+  /** what was found, so the admin can see how the file was read */
+  sheetName?: string
+  headerRow?: number
+  columns?: { field: string; header: string }[]
+  ignoredHeaders?: string[]
 }
+export interface ParseOptions { project?: string }
 
 type Obj = Record<string, unknown>
 
@@ -97,67 +106,127 @@ export async function stripDrawings(buf: ArrayBuffer | Uint8Array): Promise<Uint
   return zip.generateAsync({ type: 'uint8array' })
 }
 
-export async function parseTrackerFile(buf: ArrayBuffer | Uint8Array, fileName: string): Promise<ParseResult> {
+// ---------------------------------------------------------------------------
+// The columns are found by their HEADER TEXT, not by position, so files whose columns are
+// moved around, or that have extra columns or a different tab name ("Log", "Outgoing"...) still work.
+type Field = keyof ImportRow
+const RULES: [Field, RegExp, boolean][] = [
+  ['project', /^project( name)?$/, false],
+  ['doc_ref', /document ref|doc(ument)? (no|number)|^ref(erence)?( no)?$/, false],
+  ['title', /document title|^title$/, false],
+  ['revision', /^rev(ision)?( no)?$/, false],
+  ['sub_area', /sub ?project|sub ?area/, false],
+  ['doc_type', /document type|doc type/, false],
+  ['transmittal_no', /^(?!.*date).*transmittal/, false],
+  ['comments_due_date', /comment.*due|due.*comment|review.*due|response.*due|due.*response/, true],
+  ['reply_due_date', /reply.*due|due.*reply/, true],
+  ['submission_date', /(submission|submitted|sent).*date|date.*(submission|submitted|sent)|transmittal date|date of transmittal/, true],
+  ['response_date', /response date|date.*response|client response|date received|received date/, true],
+  ['reply_date', /reply date|date.*repl|replied/, true],
+  ['update_target_date', /update target|target date/, true],
+  ['issued_for', /issued for|purpose of issue/, false],
+  ['copy_type', /copy|digital|printed/, false],
+  ['status', /^((document|review|current) )?status/, false],
+  ['owner', /^owner/, false],
+  ['members', /^members?\b|^team/, false],
+  ['remarks', /remark|^notes?$/, false],
+]
+const KNOWN_EXTRA = /delay|whose court|next action|days to due|^flag|in filter|rank|^no$|^item$|^#$/
+const normHeader = (v: CellValue | undefined) => cellText(v).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+export async function parseTrackerFile(buf: ArrayBuffer | Uint8Array, fileName: string, opts: ParseOptions = {}): Promise<ParseResult> {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
+  const payload: ImportPayload = { file_name: fileName, due_soon_days: null, projects: [], statuses: [], rows: [] }
   try {
     await wb.xlsx.load((await stripDrawings(buf)) as unknown as ArrayBuffer)
   } catch {
     return {
-      payload: { file_name: fileName, due_soon_days: null, projects: [], statuses: [], rows: [] },
+      payload,
       errors: ['This file could not be read. Make sure it is an .xlsx Excel file (not .xls / .csv) and is not password-protected.'],
       warnings: [],
     }
   }
   const sheet = (name: string) => wb.worksheets.find((w) => w.name.trim().toLowerCase() === name.toLowerCase())
-
   const errors: string[] = []
   const warnings: string[] = []
-  const payload: ImportPayload = { file_name: fileName, due_soon_days: null, projects: [], statuses: [], rows: [] }
 
-  const log = sheet('Log')
-  if (!log) {
-    errors.push('The file has no "Log" tab. Please upload the Document Submission Tracker Excel file.')
-    return { payload, errors, warnings }
-  }
-  const head = (c: string) => cellText(log.getCell(`${c}5`).value).toLowerCase()
-  const looksRight =
-    head('B') === 'project' && head('C').startsWith('document ref') && head('D') === 'document title' &&
-    head('O') === 'status' && head('T') === 'owner'
-  if (!looksRight) {
-    errors.push('The "Log" tab does not match the tracker template (headers in row 5). Columns must not be moved or renamed.')
-    return { payload, errors, warnings }
-  }
-
-  const COLS: [keyof ImportRow, string, boolean][] = [
-    ['project', 'B', false], ['doc_ref', 'C', false], ['title', 'D', false], ['revision', 'E', false],
-    ['copy_type', 'F', false], ['doc_type', 'G', false], ['sub_area', 'H', false], ['transmittal_no', 'I', false],
-    ['submission_date', 'J', true], ['issued_for', 'K', false], ['comments_due_date', 'L', true],
-    ['response_date', 'M', true], ['status', 'O', false], ['reply_due_date', 'P', true], ['reply_date', 'Q', true],
-    ['update_target_date', 'S', true], ['owner', 'T', false], ['members', 'U', false], ['remarks', 'V', false],
-  ]
-  for (let r = 6; r <= log.rowCount; r++) {
-    const row = log.getRow(r)
-    const txt = (c: string) => cellText(row.getCell(c).value)
-    if (!txt('B') && !txt('C') && !txt('D') && !txt('O')) continue
-    const out: Obj = { ord: r }
-    for (const [key, col, isDate] of COLS) {
-      if (isDate) {
-        const [iso, ok] = cellDate(row.getCell(col).value)
-        if (!ok) errors.push(`Row ${r}: cannot read the date in column ${col} ("${txt(col)}")`)
-        out[key] = iso
-      } else out[key] = txt(col)
+  // ---- 1) find the tab and the header row: the first row that has a "Document Ref" heading
+  const order = [...wb.worksheets].sort((x, y) => {
+    const rank = (n: string) => (/^log$/i.test(n.trim()) ? 0 : /outgoing/i.test(n) ? 1 : 2)
+    return rank(x.name) - rank(y.name)
+  })
+  let log: (typeof wb.worksheets)[number] | undefined
+  let headerRow = 0
+  for (const ws of order) {
+    for (let r = 1; r <= Math.min(25, ws.rowCount); r++) {
+      let hit = false
+      ws.getRow(r).eachCell({ includeEmpty: false }, (c) => { if (RULES[1][1].test(normHeader(c.value))) hit = true })
+      if (hit) { log = ws; headerRow = r; break }
     }
-    payload.rows.push(out as unknown as ImportRow)
+    if (log) break
   }
+  if (!log) {
+    errors.push(`Could not find the document list. No tab in this file has a column heading like "Document Ref. No." in its first 25 rows. Tabs in the file: ${wb.worksheets.map((w) => `"${w.name}"`).join(', ')}.`)
+    return { payload, errors, warnings }
+  }
+
+  // ---- 2) map the columns by heading text
+  const colOf = new Map<Field, number>()
+  const used = new Set<number>()
+  const headers: { col: number; text: string; norm: string }[] = []
+  log.getRow(headerRow).eachCell({ includeEmpty: false }, (c, col) => {
+    const text = cellText(c.value).replace(/\s+/g, ' ')
+    if (text) headers.push({ col, text, norm: normHeader(c.value) })
+  })
+  for (const [field, re] of RULES) {
+    const h = headers.find((x) => !used.has(x.col) && re.test(x.norm))
+    if (h) { colOf.set(field, h.col); used.add(h.col) }
+  }
+  const columns = RULES.filter(([f]) => colOf.has(f)).map(([f]) => ({ field: f, header: headers.find((x) => x.col === colOf.get(f))!.text }))
+  const ignoredHeaders = headers.filter((x) => !used.has(x.col) && !KNOWN_EXTRA.test(x.norm)).map((x) => x.text)
+  const hasProject = colOf.has('project')
+
+  // ---- 3) read the rows
+  const cellAt = (row: ReturnType<typeof log.getRow>, f: Field) => (colOf.has(f) ? row.getCell(colOf.get(f)!).value : undefined)
+  const rows: ImportRow[] = []
+  for (let r = headerRow + 1; r <= log.rowCount; r++) {
+    const row = log.getRow(r)
+    const out: Record<string, unknown> = { ord: r }
+    for (const [f, , isDate] of RULES) {
+      if (isDate) {
+        const raw = cellAt(row, f)
+        const [iso, ok] = cellDate(raw)
+        if (!ok) warnings.push(`Row ${r}: the date "${cellText(raw)}" (${columns.find((c) => c.field === f)?.header}) could not be read and was left empty.`)
+        out[f] = iso
+      } else out[f] = cellText(cellAt(row, f))
+    }
+    const x = out as unknown as ImportRow
+    if (!x.doc_ref) {
+      if (x.title) warnings.push(`Row ${r}: skipped, it has no Document Ref. No.`)
+      continue
+    }
+    rows.push(x)
+  }
+
+  // ---- 4) the project: from the Project column, or typed by the admin when the file has none
+  let needsProject = false
+  const suggestedProject = fileName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim()
+  if (!hasProject) {
+    const p = (opts.project ?? '').trim()
+    if (!p) needsProject = true
+    for (const x of rows) x.project = p
+  }
+  payload.rows = rows
 
   const seen = new Map<string, number>()
-  for (const x of payload.rows) {
+  for (const x of rows) {
     const k = [x.project, x.doc_ref, x.revision, x.transmittal_no].join('|').toLowerCase()
     if (seen.has(k)) warnings.push(`Rows ${seen.get(k)} and ${x.ord} have the same Document Ref, Revision and Transmittal (kept as separate rows).`)
     else seen.set(k, x.ord)
   }
 
+  // ---- 5) projects and statuses (optional tabs)
   const projects = sheet('Projects')
   if (projects) {
     for (let r = 5; r <= projects.rowCount; r++) {
@@ -168,7 +237,11 @@ export async function parseTrackerFile(buf: ArrayBuffer | Uint8Array, fileName: 
         name, client: cellText(projects.getCell(`D${r}`).value),
       })
     }
-  } else warnings.push('No "Projects" tab found: only projects that already exist in the app can be used.')
+  }
+  const known = new Set(payload.projects.map((p) => p.name))
+  const added = [...new Set(rows.map((x) => x.project).filter((n) => n && !known.has(n)))]
+  for (const name of added) payload.projects.push({ category: 'ACTIVE', code: '', name, client: '' })
+  if (added.length) warnings.push(`${added.length} project(s) taken from the document list: ${added.slice(0, 5).join('; ')}${added.length > 5 ? '…' : ''}.`)
 
   const lists = sheet('Lists')
   if (lists) {
@@ -179,7 +252,8 @@ export async function parseTrackerFile(buf: ArrayBuffer | Uint8Array, fileName: 
     }
     const due = Number(cellText(lists.getCell('J5').value))
     payload.due_soon_days = Number.isFinite(due) && due >= 0 && due <= 60 ? due : null
-  } else warnings.push('No "Lists" tab found: statuses and the due-soon window stay as they are in the app.')
+  }
+  if (!colOf.has('status')) warnings.push('No Status column was found, so all documents are shown as "No status".')
 
-  return { payload, errors, warnings }
+  return { payload, errors, warnings, needsProject, suggestedProject, sheetName: log.name, headerRow, columns, ignoredHeaders }
 }

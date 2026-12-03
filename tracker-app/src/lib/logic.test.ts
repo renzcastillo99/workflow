@@ -91,6 +91,6 @@ describe('parity with the Excel tracker (demo workbook)', () => {
     wb.addWorksheet('Log').getCell('A1').value = 'hello'
     const buf = await wb.xlsx.writeBuffer()
     const r = await parseTrackerFile(buf as ArrayBuffer, 'x.xlsx')
-    expect(r.errors[0]).toMatch(/does not match the tracker template/)
+    expect(r.errors[0]).toMatch(/Could not find the document list/)
   })
 })
