@@ -132,6 +132,17 @@ describe('import', () => {
     const again = await admin.call({ action: 'import', payload: payload(dup) })
     expect(again.body).toMatchObject({ added: 0, updated: 0, removed: 0 })
   })
+  it('accepts documents that have no status yet', async () => {
+    const admin = await adminClient()
+    const r = await admin.call({ action: 'import', payload: payload([row({ status: '' }), row({ ord: 2, doc_ref: 'DOC-2', status: 'Submitted' })]) })
+    expect(r.body).toMatchObject({ ok: true, added: 2 })
+    const l = (await admin.call({ action: 'load' })).body
+    expect(l.documents.find((d: any) => d.doc_ref === 'DOC-1').status).toBe('')
+    const r2 = await admin.call({ action: 'import', payload: payload([row({ status: 'Approved' }), row({ ord: 2, doc_ref: 'DOC-2', status: 'Submitted' })]) })
+    expect(r2.body).toMatchObject({ ok: true, updated: 1, status_changes: 1 })
+    const d1 = (await admin.call({ action: 'load' })).body.documents.find((d: any) => d.doc_ref === 'DOC-1')
+    expect((await admin.call({ action: 'history', doc_id: d1.id })).body.history[0]).toMatchObject({ old_status: '', new_status: 'Approved' })
+  })
   it('rejects bad files and writes nothing', async () => {
     const admin = await adminClient()
     const empty = await admin.call({ action: 'import', payload: payload([]) })

@@ -91,6 +91,8 @@ export function summarize(docs: DocC[], statuses: Status[], today = todayISO()) 
   const avgDelayEgis = avg(docs.filter((d) => d.reply_date && d.delayEgis !== null).map((d) => d.delayEgis as number))
 
   const statusCounts = statuses.map((s) => ({ name: s.name, count: docs.filter((d) => d.status === s.name).length }))
+  const noStatus = docs.filter((d) => !d.status).length
+  if (noStatus > 0) statusCounts.push({ name: '(No status yet)', count: noStatus })
 
   const months: { key: string; label: string; submitted: number; responses: number }[] = []
   const t = new Date(today + 'T00:00:00Z')

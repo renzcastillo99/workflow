@@ -17,7 +17,7 @@ function DocRows({ rows, projectName, showFiles }: { rows: DocResult[]; projectN
           <tr key={r.doc.id}>
             <Td>{i + 1}</Td><Td cls="font-semibold">{r.doc.doc_ref}</Td><Td>{r.doc.title}</Td><Td>{projectName(r.doc.project_id)}</Td>
             <Td>{r.doc.revision}</Td><Td>{r.doc.status}</Td>
-            <Td>{showFiles ? r.files.map((f) => <div key={f.path} className="break-all">{f.folders.slice(1).join(' / ') || '(top folder)'} / <b>{f.name}</b></div>) : r.doc.owner}</Td>
+            <Td>{showFiles ? r.files.map((f) => <div key={f.path} className="break-all">{f.folders.slice(1).join(' / ') || '(top folder)'} / <b>{f.name}</b>{f.via === 'title' && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] text-sky-800">matched by title</span>}</div>) : r.doc.owner}</Td>
           </tr>
         ))}
       </tbody>
@@ -45,6 +45,7 @@ export default function FolderCheck() {
   const [rootName, setRootName] = useState('')
   const [projectId, setProjectId] = useState('All')
   const [keyword, setKeyword] = useState('approved')
+  const [matchTitle, setMatchTitle] = useState(true)
   const [approved, setApproved] = useState<Set<string>>(() => new Set(['Approved', 'No revision needed']))
 
   function pick(list: FileList | null) {
@@ -55,7 +56,7 @@ export default function FolderCheck() {
   }
 
   const docs = useMemo(() => all.filter((d) => projectId === 'All' || d.project_id === projectId), [all, projectId])
-  const a: Analysis | null = useMemo(() => (entries ? analyze(entries, docs, { approvedKeyword: keyword, approvedStatuses: approved }) : null), [entries, docs, keyword, approved])
+  const a: Analysis | null = useMemo(() => (entries ? analyze(entries, docs, { approvedKeyword: keyword, approvedStatuses: approved, matchTitle }) : null), [entries, docs, keyword, approved, matchTitle])
   const by = (s: DocResult['state']) => a?.results.filter((r) => r.state === s) ?? []
   const toggle = (name: string) => setApproved((o) => { const n = new Set(o); if (n.has(name)) n.delete(name); else n.add(name); return n })
 
@@ -65,7 +66,7 @@ export default function FolderCheck() {
         <Card title="Folder check: compare a folder with the tracker">
           <ol className="mb-3 list-decimal pl-5 text-sm text-slate-600">
             <li>Click <b>Choose folder</b> and pick the main folder. <b>All its subfolders are read too.</b></li>
-            <li>The app matches each file to the tracker by the <b>Document Ref. No.</b> in the file name, and checks whether approved documents are already in the <b>Approved</b> folder.</li>
+            <li>The app matches each file to the tracker by the <b>Document Ref. No.</b> in the file name (or by the <b>title</b>, if the name has no ref), and checks whether approved documents are already in the <b>Approved</b> folder.</li>
             <li>Click <b>Print / Save as PDF</b> to get the result as a PDF.</li>
           </ol>
           <Notice kind="info">🔒 <b>Nothing is uploaded.</b> Only the file names and folder names are read, inside your own browser. The files themselves are never opened or sent anywhere.</Notice>
@@ -87,6 +88,10 @@ export default function FolderCheck() {
               </div>
             </Field>
           </div>
+          <label className="mb-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={matchTitle} onChange={(e) => setMatchTitle(e.target.checked)} />
+            <span>Also match by <b>document title</b> when the file name has no Document Ref. No.<br /><span className="text-xs text-slate-500">The title in the tracker must appear (almost) fully in the file name, or the other way round. Matches made this way are tagged “matched by title”, so check them.</span></span>
+          </label>
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => pick(e.target.files)}
             {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} />
           <div className="flex flex-wrap gap-2">
@@ -128,7 +133,7 @@ export default function FolderCheck() {
             <DocRows rows={by('no-file')} projectName={projectName} showFiles={false} />
           </Card>
           <Card title={`D. FILES NOT FOUND IN THE TRACKER (${a.orphans.length})`}>
-            <p className="mb-1 text-xs text-slate-500">The file name has no Document Ref. No. from the tracker (for the selected project).</p>
+            <p className="mb-1 text-xs text-slate-500">The file name has no Document Ref. No. and no title from the tracker (for the selected project).</p>
             {filesTable(a.orphans)}
           </Card>
           <Card title={`E. NEEDS CHECKING – SEVERAL REVISIONS WITH THE SAME REF. (${a.ambiguous.length})`}>

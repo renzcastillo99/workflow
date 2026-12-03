@@ -65,7 +65,8 @@ async function newPage(browser) {
     await page.click('text=Confirm & update the app')
     await page.waitForSelector('text=Done. 14 added')
     check('upload applied', true)
-    check('upload history lists the file', await page.isVisible('td:has-text("demo_tracker.xlsx")'))
+    await page.waitForSelector('td:has-text("demo_tracker.xlsx")', { timeout: 10000 })
+    check('upload history lists the file', true)
 
     // ---------------- dashboard / documents / report on real data
     await page.click('nav >> text=Dashboard')

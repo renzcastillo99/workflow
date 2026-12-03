@@ -2,7 +2,7 @@
 // Only file NAMES and FOLDER names are used. Nothing is uploaded or opened.
 import type { DocC } from './logic'
 
-export interface FileEntry { path: string; name: string; folders: string[] }
+export interface FileEntry { path: string; name: string; folders: string[]; via?: 'ref' | 'title' }
 
 export type State = 'approved-ok' | 'move' | 'early' | 'in-progress' | 'no-file' | 'skipped'
 export interface DocResult { doc: DocC; files: FileEntry[]; state: State }
@@ -19,6 +19,8 @@ export interface Options {
   approvedKeyword: string
   /** tracker statuses that mean "approved": the file should then sit in the Approved folder */
   approvedStatuses: Set<string>
+  /** when the file name has no Document Ref. No., try to match the document TITLE instead */
+  matchTitle?: boolean
 }
 
 const JUNK = /^(thumbs\.db|desktop\.ini|\.ds_store|~\$.*|.*\.tmp|\.\_.*)$/i
@@ -67,6 +69,26 @@ function refsIn(fileName: string, refs: Map<string, string>): string[] {
   return best
 }
 
+// ---- matching by title (for file names that do not contain the reference number)
+const STOP = new Set(['the', 'of', 'and', 'for', 'to', 'in', 'on', 'at', 'a', 'an', 'pdf', 'doc', 'docx', 'xlsx', 'dwg', 'rev', 'revision', 'copy', 'final', 'signed', 'scan', 'scanned'])
+export function tokens(s: string): string[] {
+  return s.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !STOP.has(t))
+}
+/** 0..1: how well the file name stands for this title (either one may be a shortened form of the other) */
+export function titleScore(fileName: string, title: string): number {
+  const T = [...new Set(tokens(title))]
+  const F = [...new Set(tokens(stem(fileName)))]
+  if (T.length === 0 || F.length === 0) return 0
+  const fset = new Set(F), tset = new Set(T)
+  const common = T.filter((t) => fset.has(t)).length
+  const coverTitle = common / T.length     // file name contains the whole title
+  const coverFile = common / F.length      // title contains the whole file name
+  if (T.length >= 2 && coverTitle >= 0.8) return coverTitle
+  if (F.length >= 3 && coverFile >= 0.9 && common >= 3) return coverFile * 0.95
+  void tset
+  return 0
+}
+
 function revisionMatches(fileName: string, revision: string | null): boolean {
   if (!revision) return false
   const rv = norm(revision).replace(/^rev(ision)?-?/, '')
@@ -89,17 +111,37 @@ export function analyze(entries: FileEntry[], docs: DocC[], opt: Options): Analy
   const attached = new Map<string, FileEntry[]>()
   const orphans: FileEntry[] = []
   const ambiguous: Ambiguous[] = []
+  const attach = (d: DocC, f: FileEntry, via: 'ref' | 'title') => attached.set(d.id, [...(attached.get(d.id) ?? []), { ...f, via }])
+  const withRevision = (f: FileEntry, cands: DocC[]): DocC[] | null => {
+    if (cands.length === 1) return cands
+    const byRev = cands.filter((d) => revisionMatches(f.name, d.revision))
+    return byRev.length === 1 ? byRev : null
+  }
   for (const f of files) {
     const hit = refsIn(f.name, refs)
-    if (hit.length === 0) { orphans.push(f); continue }
-    const cands = hit.flatMap((h) => byRef.get(h) ?? [])
-    let chosen = cands
-    if (cands.length > 1) {
-      const byRev = cands.filter((d) => revisionMatches(f.name, d.revision))
-      if (byRev.length === 1) chosen = byRev
-      else { ambiguous.push({ file: f, candidates: cands }); continue }
+    if (hit.length > 0) {
+      const cands = hit.flatMap((h) => byRef.get(h) ?? [])
+      const chosen = withRevision(f, cands)
+      if (!chosen) { ambiguous.push({ file: f, candidates: cands }); continue }
+      for (const d of chosen) attach(d, f, 'ref')
+      continue
     }
-    for (const d of chosen) attached.set(d.id, [...(attached.get(d.id) ?? []), f])
+    if (opt.matchTitle !== false) {
+      let best = 0
+      let top: DocC[] = []
+      for (const d of docs) {
+        const sc = titleScore(f.name, d.title)
+        if (sc === 0) continue
+        if (sc > best + 1e-9) { best = sc; top = [d] } else if (Math.abs(sc - best) <= 1e-9) top.push(d)
+      }
+      if (top.length > 0) {
+        const chosen = withRevision(f, top)
+        if (!chosen) { ambiguous.push({ file: f, candidates: top }); continue }
+        for (const d of chosen) attach(d, f, 'title')
+        continue
+      }
+    }
+    orphans.push(f)
   }
 
   const results: DocResult[] = docs.map((doc) => {

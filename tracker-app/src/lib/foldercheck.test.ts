@@ -54,4 +54,38 @@ describe('folder check', () => {
     expect(inApprovedFolder(f('r/Final/x.pdf'), 'final')).toBe(true)
     expect(inApprovedFolder(f('x.pdf'), 'approved')).toBe(false)
   })
+  it('matches by TITLE when the file name has no reference number', () => {
+    const docs = [
+      { ...doc('1', 'MMSP-001', 'Submitted'), title: 'Control Cable Schedule' },
+      { ...doc('2', 'MMSP-002', 'Approved'), title: 'Power Load Calculation for Substation' },
+      { ...doc('3', 'MMSP-003', 'Submitted'), title: 'Method Statement for Trenching' },
+    ] as DocC[]
+    const a = analyze([
+      f('R/Submitted/Control Cable Schedule Rev A.pdf'),
+      f('R/Approved/Power Load Calculation.pdf'),
+      f('R/Misc/lunch menu.pdf'),
+    ], docs, { ...opt })
+    expect(state(a, '1')).toBe('in-progress')
+    expect(a.results.find((r) => r.doc.id === '1')!.files[0].via).toBe('title')
+    expect(state(a, '2')).toBe('approved-ok')
+    expect(state(a, '3')).toBe('no-file')
+    expect(a.orphans.map((x) => x.name)).toEqual(['lunch menu.pdf'])
+  })
+  it('title matching can be turned off, and a reference number always wins over the title', () => {
+    const docs = [{ ...doc('1', 'MMSP-001', 'Submitted'), title: 'Control Cable Schedule' }, { ...doc('2', 'MMSP-002', 'Submitted'), title: 'Control Cable Schedule Layout' }] as DocC[]
+    expect(analyze([f('r/Control Cable Schedule.pdf')], docs, { ...opt, matchTitle: false }).orphans).toHaveLength(1)
+    const a = analyze([f('r/MMSP-002 Control Cable Schedule.pdf')], docs, opt)
+    expect(a.results.find((r) => r.doc.id === '2')!.files[0].via).toBe('ref')
+    expect(a.results.find((r) => r.doc.id === '1')!.files).toHaveLength(0)
+  })
+  it('same title on several revisions: uses the revision in the file name, else asks', () => {
+    const docs = [{ ...doc('a', 'X-1', 'Approved', 'A'), title: 'Cable Tray Layout Plan' }, { ...doc('b', 'X-2', 'Submitted', 'B'), title: 'Cable Tray Layout Plan' }] as DocC[]
+    const a = analyze([f('r/Approved/Cable Tray Layout Plan Rev A.pdf'), f('r/Cable Tray Layout Plan.pdf')], docs, opt)
+    expect(state(a, 'a')).toBe('approved-ok')
+    expect(a.ambiguous.map((x) => x.file.name)).toEqual(['Cable Tray Layout Plan.pdf'])
+  })
+  it('a document with no status yet is not "approved" and not "no file" when it has one', () => {
+    const a = analyze([f('r/MMSP-001.pdf')], [doc('1', 'MMSP-001', '')], opt)
+    expect(state(a, '1')).toBe('in-progress')
+  })
 })

@@ -55,7 +55,7 @@ Instead of checking files one by one, pick the **main folder**. The app reads **
 
 1. Open **Folder check** (visible to admins and internal users).
 2. Click **Choose folder** and pick the main folder (for example the project's document folder).
-3. The app matches each file to the tracker by the **Document Ref. No. in the file name** (case, `-` and `_` do not matter; `DOC-1` is not confused with `DOC-10`). If the same ref has several revisions, it uses the revision in the name (`_RevA`, `_B`), otherwise it lists the file under *Needs checking*.
+3. The app matches each file to the tracker by the **Document Ref. No. in the file name** (case, `-` and `_` do not matter; `DOC-1` is not confused with `DOC-10`). If the name has no ref, it tries the **document title** (tick box, on by default); those matches are tagged *matched by title* so they can be double-checked. If the same ref has several revisions, it uses the revision in the name (`_RevA`, `_B`), otherwise it lists the file under *Needs checking*.
 4. It checks the **Approved folder** rule: a tracker status that means approved (default: *Approved* and *No revision needed*; you can tick others) should have its file in a folder whose name contains `approved`.
 5. **Print / Save as PDF** gives the result as a PDF.
 
@@ -74,6 +74,7 @@ The report lists: **A.** approved in the tracker but the file is still outside t
 - **Two admins at the exact same second:** the last save wins. Admin edits are rare, so this is unlikely to matter.
 - **Size:** an upload travels in one request (about 6 MB maximum), which is several thousand document rows.
 - **Security:** passwords are stored hashed (scrypt), logins use an HttpOnly signed cookie, 5 wrong passwords lock the account for 15 minutes, and the server checks every request. To sign **everyone** out, change `SESSION_SECRET`.
+- **Documents without a status** (not submitted yet) are accepted. They show as *No status* in the tables and *(No status yet)* in the status chart.
 - **File rules:** the importer expects the tracker's layout (Log header on row 5, data from row 6; Projects tab; Lists tab). An empty file, or one with unknown projects/statuses/dates, is rejected and nothing is changed.
 - **Delay logic** (overdue, due soon, whose court) is the same as the Excel dashboard. The "due soon" days come from the Excel *Lists* tab.
 

@@ -84,8 +84,8 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
     else if (!knownProjects.has(r.project_name)) errors.push(`Row ${r.ord}: project "${r.project_name}" is not in the Projects tab of the Excel file`)
     if (!r.doc_ref) errors.push(`Row ${r.ord}: Document Ref. No. is empty`)
     if (!r.title) errors.push(`Row ${r.ord}: Document Title is empty`)
-    if (!r.status) errors.push(`Row ${r.ord}: Status is empty`)
-    else if (!knownStatuses.has(r.status)) errors.push(`Row ${r.ord}: status "${r.status}" is not in the Lists tab of the Excel file`)
+    // an empty Status is allowed: the document has not been submitted yet and is shown as "No status"
+    if (r.status && !knownStatuses.has(r.status)) errors.push(`Row ${r.ord}: status "${r.status}" is not in the Lists tab of the Excel file`)
     for (const f of DATE_FIELDS) if (r[f] && !DATE_RE.test(r[f] as string)) errors.push(`Row ${r.ord}: ${f.replace(/_/g, ' ')} "${r[f]}" is not a valid date`)
   }
   for (const x of fileSt) if (!['client', 'egis', 'closed'].includes(x.court)) errors.push(`Status "${x.name}": whose court must be Client, EGIS or Closed`)
