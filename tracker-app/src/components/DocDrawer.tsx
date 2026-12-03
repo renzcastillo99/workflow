@@ -46,7 +46,7 @@ export default function DocDrawer({ doc, onClose }: { doc: DocC; onClose: () => 
       {doc.remarks && <p className="mt-3 rounded bg-slate-50 p-2 text-sm"><b>Remarks:</b> {doc.remarks}</p>}
       <h4 className="mb-1 mt-4 text-sm font-bold text-navy">Status history</h4>
       {hist === null ? <p className="text-sm text-slate-400">Loading…</p> : hist.length === 0 ? (
-        <p className="text-sm text-slate-500">No status changes recorded yet. Changes are captured each time an admin uploads the updated Excel file.</p>
+        <p className="text-sm text-slate-500">No status changes recorded yet. Changes are captured each time an admin scans the folder again.</p>
       ) : (
         <table className="w-full text-xs">
           <thead><tr className="bg-slate-100 text-left"><th className="p-1">When (upload)</th><th className="p-1">From</th><th className="p-1">To</th><th className="p-1">Uploaded by</th></tr></thead>
@@ -55,7 +55,7 @@ export default function DocDrawer({ doc, onClose }: { doc: DocC; onClose: () => 
           ))}</tbody>
         </table>
       )}
-      <p className="mt-4 text-xs text-slate-500">This page is view-only. To change anything, update the Excel tracker; an admin then uploads it.</p>
+      <p className="mt-4 text-xs text-slate-500">This page is view-only. The tracker is built from the files in the folder: move or add files there, then an admin scans the folder again.</p>
     </Modal>
   )
 }

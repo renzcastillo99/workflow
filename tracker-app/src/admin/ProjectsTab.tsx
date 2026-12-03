@@ -39,9 +39,13 @@ export default function ProjectsTab() {
   }
 
   async function remove(p: Project) {
-    if (!window.confirm(`Delete "${p.name}"? This only works if it has no documents.`)) return
+    const n = all.filter((x) => x.project_id === p.id).length
+    const msg = n > 0
+      ? `Delete "${p.name}" AND its ${n} document(s) and their status history? This cannot be undone. (Your real files are not touched; only the tracker in this app.)`
+      : `Delete "${p.name}"?`
+    if (!window.confirm(msg)) return
     try {
-      await api('delete_project', { id: p.id })
+      await api('delete_project', { id: p.id, with_documents: n > 0 })
     } catch (e) {
       return window.alert(e instanceof Error ? e.message : String(e))
     }
@@ -51,7 +55,7 @@ export default function ProjectsTab() {
   return (
     <Card title="Projects, and the links to each project's Excel file and folder">
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-sm text-slate-600">Projects are also created / updated automatically from the Excel file's Projects tab. Links are added here.</p>
+        <p className="text-sm text-slate-600">Projects are created automatically when a folder is scanned. Links are added here.</p>
         <button className={btnCls} onClick={() => open()}>+ Add project</button>
       </div>
       <div className="overflow-x-auto">
@@ -80,7 +84,7 @@ export default function ProjectsTab() {
       {edit && (
         <Modal title={edit.id ? 'Edit project' : 'Add project'} onClose={() => setEdit(null)}>
           {err && <Notice kind="error">{err}</Notice>}
-          <Field label="Project name *" hint={edit.id ? 'The name must match the Excel file, so it can only be set when the project is added.' : undefined}><input className={inputCls} disabled={Boolean(edit.id)} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+          <Field label="Project name *" hint={edit.id ? 'The name must match the scanned folder, so it can only be set when the project is added.' : undefined}><input className={inputCls} disabled={Boolean(edit.id)} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Project code"><input className={inputCls} value={edit.code} onChange={(e) => setEdit({ ...edit, code: e.target.value })} /></Field>
             <Field label="Category">

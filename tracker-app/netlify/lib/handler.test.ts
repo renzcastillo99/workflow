@@ -258,6 +258,14 @@ describe('access control', () => {
     expect((await admin.call({ action: 'delete_project', id: add.body.id })).status).toBe(200)
     expect(Object.keys(await projectIds(admin))).not.toContain('New Project')
   })
+  it('project: "delete with documents" removes the documents too', async () => {
+    const { admin, ids } = await seeded()
+    expect((await admin.call({ action: 'delete_project', id: ids.MMSP, with_documents: true })).status).toBe(200)
+    const after = await admin.call({ action: 'load' })
+    expect(after.body.projects.map((p: { id: string }) => p.id)).not.toContain(ids.MMSP)
+    expect(after.body.documents.some((d: { project_id: string }) => d.project_id === ids.MMSP)).toBe(false)
+    expect(after.body.documents.length).toBeGreaterThan(0) // other projects untouched
+  })
 })
 
 describe('users and admins', () => {

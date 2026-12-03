@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { parseTrackerFile, type ImportPayload, type ParseResult } from '../lib/excel'
+import { buildTrackerFromFiles, type BuildResult, type ScannedFile } from '../lib/foldertracker'
 import { useData } from '../lib/data'
 import { fmtDateTime } from '../lib/format'
 import { btn2Cls, btnCls, Card, inputCls, Notice } from '../components/ui'
@@ -23,14 +24,20 @@ export default function ImportTab() {
   const [needProject, setNeedProject] = useState<{ suggested: string } | null>(null)
   const [projectName, setProjectName] = useState('')
   const [readInfo, setReadInfo] = useState<ParseResult | null>(null)
+  const folderRef = useRef<HTMLInputElement>(null)
+  const [scan, setScan] = useState<{ files: ScannedFile[]; root: string } | null>(null)
+  const [folderProject, setFolderProject] = useState('')
+  const [perSub, setPerSub] = useState(false)
+  const [built, setBuilt] = useState<BuildResult | null>(null)
 
   useEffect(() => {
     api<{ imports: ImportLog[] }>('imports').then((r) => setHistory(r.imports)).catch(() => undefined)
   }, [lastImport])
 
   function clear() {
-    setPayload(null); setErrors([]); setWarnings([]); setPreview(null); setFile(null); setNeedProject(null); setReadInfo(null)
+    setPayload(null); setErrors([]); setWarnings([]); setPreview(null); setFile(null); setNeedProject(null); setReadInfo(null); setScan(null); setBuilt(null)
     if (fileRef.current) fileRef.current.value = ''
+    if (folderRef.current) folderRef.current.value = ''
   }
 
   async function pick(f: File | undefined) {
@@ -39,6 +46,37 @@ export default function ImportTab() {
     const buf = await f.arrayBuffer()
     setFile({ buf, name: f.name })
     await readFile(buf, f.name, undefined)
+  }
+
+  /** the admin chose a folder: read every file name in it (nothing is uploaded) */
+  async function pickFolder(list: FileList | null) {
+    if (!list || list.length === 0) return
+    // read the list FIRST: clearing the input empties the (live) FileList
+    const files: ScannedFile[] = Array.from(list).map((f) => ({
+      path: (f as File & { webkitRelativePath: string }).webkitRelativePath || f.name, size: f.size, modified: f.lastModified,
+    }))
+    clear(); setDone(null)
+    const root = files[0]?.path.split('/')[0] ?? ''
+    setScan({ files, root }); setFolderProject(root); setPerSub(false)
+    await buildFolder(files, root, false)
+  }
+
+  /** turn the files into tracker rows, then ask the server for a preview (nothing is saved yet) */
+  async function buildFolder(files: ScannedFile[], project: string, perSubfolder: boolean) {
+    setBusy(true); setErrors([]); setPreview(null); setPayload(null); setWarnings([])
+    try {
+      const res = buildTrackerFromFiles(files, { project, perSubfolder })
+      setBuilt(res)
+      if (res.errors.length) return setErrors(res.errors)
+      const data = await api<Preview & { ok: boolean; errors?: string[] }>('import', { payload: res.payload, dry_run: true })
+      if (!data.ok) return setErrors(data.errors ?? ['The folder could not be turned into a tracker.'])
+      setPayload(res.payload)
+      setPreview(data)
+    } catch (e) {
+      setErrors([e instanceof Error ? e.message : String(e)])
+    } finally {
+      setBusy(false)
+    }
   }
 
   /** read the Excel file in the browser, then ask the server for a preview (nothing is saved yet) */
@@ -84,21 +122,106 @@ export default function ImportTab() {
 
   return (
     <div className="space-y-4">
-      <Card title="Update the web app from the Excel tracker">
+      <Card title="Create the tracker from a folder">
         <ol className="mb-3 list-decimal pl-5 text-sm text-slate-600">
-          <li>Owners keep updating the Excel tracker as usual (Excel stays the source of truth).</li>
-          <li>Choose the updated <b>.xlsx</b> file below. The app finds the list of documents by its column headings (the tab can be called “Log”, “Outgoing”…). You will see a preview first; nothing changes until you confirm.</li>
-          <li>You can upload <b>one file per project</b>, one after the other. A file only replaces the projects it contains.</li>
-          <li>Everyone sees the new data right away. Status changes since the last upload are added to each document's history.</li>
+          <li>Choose the <b>main folder</b>. The app reads <b>every file in every subfolder</b> and builds the tracker from them.</li>
+          <li>Check the preview, then confirm. Everyone sees the new tracker right away.</li>
+          <li>To update it later, choose the folder again. Files that were added, removed or moved (for example into an <b>Approved</b> folder) are picked up, and status changes go to each document's history.</li>
         </ol>
+        <details className="mb-3 text-sm text-slate-600">
+          <summary className="cursor-pointer">How each column is filled in</summary>
+          <ul className="mt-1 list-disc pl-5 text-xs">
+            <li><b>Project</b>: the name you give below (the chosen folder by default), or each direct subfolder when you tick the box.</li>
+            <li><b>Sub-project / Document type</b>: the first and second subfolder inside the project (numbers like “01_” are dropped). If there is no second subfolder, the file type (PDF, DOCX…) is shown.</li>
+            <li><b>Document ref, revision, title</b>: from the file name. A reference like <code>MLFF-NLEX-ELC-001</code> and a revision like <code>Rev A</code>, <code>R2</code> are recognized. When the name has no reference, the file name itself is used.</li>
+            <li><b>Submission date</b>: the file's “last modified” date.</li>
+            <li><b>Status</b>: from the folder. A folder called <i>Approved</i> → Approved; <i>Approved with comments</i>; <i>Not approved</i> / <i>Rejected</i> / <i>For revision</i> → Not approved; <i>Cancelled</i> / <i>Superseded</i> → Cancelled. Every other file is <b>Submitted</b> (waiting on the client).</li>
+            <li><b>Remarks</b>: the folder where the file sits. Temporary files (<code>~$…</code>, <code>Thumbs.db</code>, hidden files) are skipped.</li>
+          </ul>
+        </details>
+        <input ref={folderRef} type="file" multiple className="hidden" disabled={busy} onChange={(e) => void pickFolder(e.target.files)}
+          {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} />
+        <button className={btnCls} disabled={busy} onClick={() => folderRef.current?.click()}>📁 {scan ? 'Choose another folder' : 'Choose folder'}</button>
+        <span className="ml-3 text-xs text-slate-500">Only file names and dates are read, in your browser. No file is uploaded or changed.</span>
+        {busy && <p className="mt-2 text-sm text-slate-500">Working…</p>}
+
+        {scan && (
+          <div className="mt-4 space-y-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
+            <p><b>{scan.files.length.toLocaleString()}</b> files found in “{scan.root}”{built ? <> · <b>{built.used.toLocaleString()}</b> become tracker rows{built.ignored > 0 && <>, {built.ignored} temporary/hidden skipped</>}</> : null}.</p>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[14rem] flex-1">
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Project name</label>
+                <input className={inputCls} value={folderProject} disabled={perSub} onChange={(e) => setFolderProject(e.target.value)} />
+              </div>
+              <label className="flex items-center gap-2 pb-1.5 text-sm"><input type="checkbox" checked={perSub} onChange={(e) => setPerSub(e.target.checked)} /> Each subfolder is a separate project</label>
+              <button className={btn2Cls} disabled={busy || (!perSub && !folderProject.trim())} onClick={() => void buildFolder(scan.files, folderProject.trim(), perSub)}>Update preview</button>
+            </div>
+            <p className="text-xs text-slate-500">Use the same project name every time you scan this project, so it updates the same project.</p>
+            {built && built.byStatus.length > 0 && (
+              <p className="text-xs text-slate-600">By status: {built.byStatus.map(([n, c]) => `${n} ${c.toLocaleString()}`).join(' · ')}</p>
+            )}
+            {built && built.samples.length > 0 && (
+              <details className="text-xs text-slate-600">
+                <summary className="cursor-pointer">Check how the first files were read</summary>
+                <div className="mt-1 overflow-x-auto">
+                  <table className="w-full">
+                    <thead><tr className="bg-slate-100 text-left"><th className="p-1">File</th><th className="p-1">Ref</th><th className="p-1">Title</th><th className="p-1">Rev</th><th className="p-1">Status</th><th className="p-1">Sub-project</th><th className="p-1">Type</th></tr></thead>
+                    <tbody>{built.samples.map((x, i) => (
+                      <tr key={i} className="border-b"><td className="p-1 text-slate-500">{x.path}</td><td className="p-1">{x.doc_ref}</td><td className="p-1">{x.title}</td><td className="p-1">{x.revision}</td><td className="p-1">{x.status}</td><td className="p-1">{x.sub_area}</td><td className="p-1">{x.doc_type}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {(done || errors.length > 0 || preview || warnings.length > 0) && (
+        <Card title="Result">
         {done && <Notice kind="ok">{done}</Notice>}
         {errors.length > 0 && (
           <Notice kind="error">
-            <b>This file was not imported ({errors.length} problem{errors.length > 1 ? 's' : ''}). Fix the Excel file and try again:</b>
+            <b>This was not imported ({errors.length} problem{errors.length > 1 ? 's' : ''}). Fix this and try again:</b>
             <ul className="mt-1 list-disc pl-5">{errors.slice(0, 30).map((e, i) => <li key={i}>{e}</li>)}</ul>
             {errors.length > 30 && <p>…and {errors.length - 30} more.</p>}
           </Notice>
         )}
+        {preview && payload && (
+          <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3">
+            <h4 className="mb-2 text-sm font-bold text-navy">Preview — {payload.file_name}</h4>
+            {preview.first_load && <Notice kind="info">First upload for these projects: this becomes the starting point. No status history is created for it.</Notice>}
+            <ul className="mb-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+              {([['Rows', preview.total], ['New', preview.added], ['Changed', preview.updated], ['Removed', preview.removed], ['Status changes', preview.status_changes]] as [string, number][]).map(([k, v]) => (
+                <li key={k} className="rounded bg-white p-2 text-center shadow-sm"><div className="text-2xl font-bold text-navy">{v}</div><div className="text-xs text-slate-500">{k}</div></li>
+              ))}
+            </ul>
+            {preview.new_statuses && preview.new_statuses.length > 0 && (
+              <p className="mb-2 text-sm text-amber-700">New status(es) found in the file and added: {preview.new_statuses.map((x) => `“${x.name}” (${COURT_LABEL[x.court] ?? x.court})`).join(', ')}. The “waiting on” side is a guess from the name.</p>
+            )}
+            {preview.new_projects > 0 && <p className="mb-2 text-sm text-amber-700">{preview.new_projects} new project(s) will be created. Remember to give users access to them.</p>}
+            {preview.removed > 0 && <p className="mb-2 text-sm text-amber-700">⚠ {preview.removed} document(s) are in the app, in the projects of this file, but no longer in the file or folder. They will be removed (and their history).</p>}
+            <div className="flex gap-2">
+              <button className={btnCls} disabled={busy} onClick={() => void apply()}>Confirm &amp; update the app</button>
+              <button className={btn2Cls} disabled={busy} onClick={clear}>Cancel</button>
+            </div>
+          </div>
+        )}
+        {warnings.length > 0 && (
+          <details className="mt-3 text-sm text-amber-800"><summary>{warnings.length} note(s)</summary>
+            <ul className="list-disc pl-5">{warnings.slice(0, 20).map((w, i) => <li key={i}>{w}</li>)}</ul></details>
+        )}
+        </Card>
+      )}
+
+      <details className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer text-sm font-bold text-navy">Advanced: update from an Excel tracker instead (optional)</summary>
+        <div className="mt-3">
+        <ol className="mb-3 list-decimal pl-5 text-sm text-slate-600">
+          <li>Choose the updated <b>.xlsx</b> file below. The app finds the list of documents by its column headings (the tab can be called “Log”, “Outgoing”…). You will see a preview first; nothing changes until you confirm.</li>
+          <li>You can upload <b>one file per project</b>, one after the other. A file only replaces the projects it contains.</li>
+          <li>Everyone sees the new data right away. Status changes since the last upload are added to each document's history.</li>
+        </ol>
         <input ref={fileRef} type="file" accept=".xlsx" disabled={busy} className="block text-sm" onChange={(e) => void pick(e.target.files?.[0])} />
         {busy && <p className="mt-2 text-sm text-slate-500">Working…</p>}
 
@@ -123,31 +246,8 @@ export default function ImportTab() {
           </details>
         )}
 
-        {preview && payload && (
-          <div className="mt-4 rounded border border-slate-200 bg-slate-50 p-3">
-            <h4 className="mb-2 text-sm font-bold text-navy">Preview — {payload.file_name}</h4>
-            {preview.first_load && <Notice kind="info">First upload for these projects: this becomes the starting point. No status history is created for it.</Notice>}
-            <ul className="mb-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-              {([['Rows in file', preview.total], ['New', preview.added], ['Changed', preview.updated], ['Removed', preview.removed], ['Status changes', preview.status_changes]] as [string, number][]).map(([k, v]) => (
-                <li key={k} className="rounded bg-white p-2 text-center shadow-sm"><div className="text-2xl font-bold text-navy">{v}</div><div className="text-xs text-slate-500">{k}</div></li>
-              ))}
-            </ul>
-            {preview.new_statuses && preview.new_statuses.length > 0 && (
-              <p className="mb-2 text-sm text-amber-700">New status(es) found in the file and added: {preview.new_statuses.map((x) => `“${x.name}” (${COURT_LABEL[x.court] ?? x.court})`).join(', ')}. The “waiting on” side is a guess from the name.</p>
-            )}
-            {preview.new_projects > 0 && <p className="mb-2 text-sm text-amber-700">{preview.new_projects} new project(s) will be created. Remember to give users access to them.</p>}
-            {preview.removed > 0 && <p className="mb-2 text-sm text-amber-700">⚠ {preview.removed} document(s) are in the app, in the projects of this file, but no longer in the file. They will be removed (and their history).</p>}
-            <div className="flex gap-2">
-              <button className={btnCls} disabled={busy} onClick={() => void apply()}>Confirm &amp; update the app</button>
-              <button className={btn2Cls} disabled={busy} onClick={clear}>Cancel</button>
-            </div>
-          </div>
-        )}
-        {warnings.length > 0 && (
-          <details className="mt-3 text-sm text-amber-800"><summary>{warnings.length} note(s)</summary>
-            <ul className="list-disc pl-5">{warnings.slice(0, 20).map((w, i) => <li key={i}>{w}</li>)}</ul></details>
-        )}
-      </Card>
+        </div>
+      </details>
 
       <Card title="Upload history">
         <table className="w-full text-xs">

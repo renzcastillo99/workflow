@@ -9,7 +9,7 @@ export default function Admin() {
   return (
     <div>
       <div className="mb-4 flex gap-1 border-b">
-        <NavLink to="/admin/import" className={tab}>Upload Excel</NavLink>
+        <NavLink to="/admin/import" className={tab}>Create tracker</NavLink>
         <NavLink to="/admin/users" className={tab}>Users &amp; access</NavLink>
         <NavLink to="/admin/projects" className={tab}>Projects &amp; links</NavLink>
       </div>

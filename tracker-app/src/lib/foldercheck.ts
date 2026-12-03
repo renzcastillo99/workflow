@@ -19,7 +19,7 @@ export interface Options {
   matchTitle?: boolean
 }
 
-const JUNK = /^(thumbs\.db|desktop\.ini|\.ds_store|~\$.*|.*\.tmp|\.\_.*)$/i
+export const JUNK = /^(thumbs\.db|desktop\.ini|\.ds_store|~\$.*|.*\.tmp|\.\_.*)$/i
 
 export function toEntry(relativePath: string): FileEntry {
   const parts = relativePath.split('/').filter(Boolean)

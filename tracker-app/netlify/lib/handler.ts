@@ -258,7 +258,13 @@ export async function handle(req: Request, store: Store, env: Env, now: Date = n
     if (action === 'delete_project') {
       const d = await loadData()
       const id = str(body.id, 60)
-      if (d.documents.some((x) => x.project_id === id)) throw new HttpError(409, 'This project still has documents. Remove them from the Excel file and upload again first.')
+      const mine = d.documents.filter((x) => x.project_id === id)
+      if (mine.length > 0) {
+        if (body.with_documents !== true) throw new HttpError(409, 'This project still has documents. Use “Delete with documents” to remove them too.')
+        const ids = new Set(mine.map((x) => x.id))
+        d.documents = d.documents.filter((x) => x.project_id !== id)
+        d.history = d.history.filter((h) => !ids.has(h.doc_id))
+      }
       d.projects = d.projects.filter((p) => p.id !== id)
       delete d.links[id]
       for (const u of users) u.projects = u.projects.filter((p) => p !== id)

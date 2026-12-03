@@ -126,7 +126,7 @@ export default function FolderCheck() {
           {docs.length === 0 && (
             <Notice kind="error">
               <b>The tracker in the app has no documents{projectId === 'All' ? '' : ' for this project'}, so nothing can be matched.</b>{' '}
-              {projectId === 'All' ? 'An admin must first upload the Excel tracker (Admin → Upload Excel). Every file below is listed as “not in the tracker” only because of that.' : 'Choose “All projects”, or pick a project that has documents.'}
+              {projectId === 'All' ? 'An admin must first create the tracker (Admin → Create tracker). Every file below is listed as “not in the tracker” only because of that.' : 'Choose “All projects”, or pick a project that has documents.'}
             </Notice>
           )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 print:grid-cols-6">

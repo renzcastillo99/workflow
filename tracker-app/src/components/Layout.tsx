@@ -22,7 +22,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             {profile?.role === 'admin' && <NavLink to="/admin" className={link}>Admin</NavLink>}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-xs text-white/80">
-            <span title="When an admin last uploaded the Excel file">
+            <span title="When an admin last updated the tracker">
               Data as of {lastImport ? fmtDateTime(lastImport.imported_at) : '— (no upload yet)'}
             </span>
             <button onClick={() => void reload()} className="rounded border border-white/40 px-2 py-1 hover:bg-white/10">↻ Refresh</button>

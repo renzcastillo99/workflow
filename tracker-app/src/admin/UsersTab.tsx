@@ -27,10 +27,10 @@ function ProjectPicker({ selected, onChange }: { selected: Set<string>; onChange
             <span>{p.name}{p.client ? <span className="text-xs text-slate-500"> — {p.client}</span> : null}</span>
           </label>
         ))}
-        {projects.length === 0 && <p className="text-sm text-slate-400">No projects yet. Upload the Excel file first (Admin → Upload Excel), then give access.</p>}
+        {projects.length === 0 && <p className="text-sm text-slate-400">No projects yet. Create the tracker first (Admin → Create tracker), then give access.</p>}
         {projects.length > 0 && shown.length === 0 && <p className="text-sm text-slate-400">No projects match.</p>}
       </div>
-      <p className="mt-1 text-xs text-slate-500">{selected.size} project(s) selected. They can only <b>view</b> these (the Excel file stays the place for edits).</p>
+      <p className="mt-1 text-xs text-slate-500">{selected.size} project(s) selected. They can only <b>view</b> these (the folder stays the place for changes).</p>
     </div>
   )
 }
@@ -164,7 +164,7 @@ export default function UsersTab() {
                 <option value="ext">External (client, subcontractor…)</option><option value="int">Internal (our team)</option>
               </select>
             </Field>
-            <Field label="Role" hint={`Admins can manage users and upload Excel. Maximum ${MAX_ADMINS} admins.`}>
+            <Field label="Role" hint={`Admins can manage users and create the tracker. Maximum ${MAX_ADMINS} admins.`}>
               <select className={inputCls} value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as 'admin' | 'user' })}>
                 <option value="user">User (view only)</option><option value="admin">Admin</option>
               </select>

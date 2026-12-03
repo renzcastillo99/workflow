@@ -55,8 +55,9 @@ async function newPage(browser) {
 
     // ---------------- upload the Excel file
     await page.click('nav >> text=Admin')
-    await page.waitForSelector('text=Update the web app from the Excel tracker')
-    await page.setInputFiles('input[type=file]', XLSX)
+    await page.waitForSelector('text=Create the tracker from a folder')
+    await page.click('summary:has-text("Advanced: update from an Excel")')
+    await page.setInputFiles('input[accept=".xlsx"]', XLSX)
     await page.waitForSelector('text=Confirm & update the app', { timeout: 30000 })
     check('preview says first upload (baseline)', await page.isVisible('text=First upload'))
     const tiles = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
@@ -143,9 +144,10 @@ async function newPage(browser) {
       const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mlff-')), 'MLFF_Outgoing.xlsx')
       await wb.xlsx.writeFile(f)
       await page.click('nav >> text=Admin')
-      await page.click('a:has-text("Upload Excel")')
-      await page.waitForSelector('text=Update the web app from the Excel tracker')
-      await page.setInputFiles('input[type=file]', f)
+      await page.click('a:has-text("Create tracker")')
+      await page.waitForSelector('text=Create the tracker from a folder')
+      await page.click('summary:has-text("Advanced: update from an Excel")')
+      await page.setInputFiles('input[accept=".xlsx"]', f)
       await page.waitForSelector('text=This file has no “Project” column')
       check('file without a Project column asks which project it is', true)
       await page.fill('input[placeholder^="Project name"]', 'MLFF')
@@ -163,6 +165,38 @@ async function newPage(browser) {
       await page.click('nav >> text=Documents')
       await page.waitForSelector('text=17 of 17 documents')
       check('documents without a status show as "No status"', (await page.$$('text=No status')).length >= 3)
+    }
+
+    // ---------------- tracker built from a folder of files (no Excel)
+    {
+      const fs = require('fs'), os = require('os')
+      const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'scan-')), 'Scan Docs')
+      const put = (f) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), 'x') }
+      for (const f of ['Design/DOC-100_RevA_Layout.pdf', 'Approved/Design/DOC-101_Plan.pdf', 'Not Approved/Letter to client.pdf', 'Design/Thumbs.db']) put(f)
+      await page.click('nav >> text=Admin')
+      await page.click('a:has-text("Create tracker")')
+      await page.waitForSelector('text=Create the tracker from a folder')
+      await page.setInputFiles('input[type=file][webkitdirectory]', root)
+      await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
+      check('folder scan: 3 become rows, 1 temp file skipped', (await page.isVisible('text=become tracker rows')) && (await page.isVisible('text=1 temporary/hidden skipped')))
+      check('folder scan: status counted from folders', /Submitted 1/.test(await page.innerText('body')) && /Approved 1/.test(await page.innerText('body')) && /Not approved 1/.test(await page.innerText('body')))
+      const t1 = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
+      check('folder preview: 3 rows, 3 new', t1[0] === '3' && t1[1] === '3', t1.join(','))
+      await page.click('text=Confirm & update the app')
+      await page.waitForSelector('text=Done. 3 added')
+      check('folder tracker created', true)
+      // the colleague moves a file into the Approved folder, then the folder is scanned again
+      fs.mkdirSync(path.join(root, 'Approved/Design'), { recursive: true })
+      fs.renameSync(path.join(root, 'Design/DOC-100_RevA_Layout.pdf'), path.join(root, 'Approved/Design/DOC-100_RevA_Layout.pdf'))
+      await page.setInputFiles('input[type=file][webkitdirectory]', root)
+      await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
+      const t2 = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
+      check('rescan: 1 status change, nothing new or removed', t2[1] === '0' && t2[3] === '0' && t2[4] === '1', t2.join(','))
+      await page.click('text=Confirm & update the app')
+      await page.waitForSelector('text=1 status changes recorded')
+      await page.click('nav >> text=Documents')
+      await page.waitForSelector('td:has-text("DOC-101")')
+      check('documents list shows the folder-built rows', await page.isVisible('td:has-text("DOC-101")'))
     }
 
     // ---------------- project links
