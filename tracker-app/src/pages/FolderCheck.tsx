@@ -16,7 +16,7 @@ function DocRows({ rows, projectName, showFiles }: { rows: DocResult[]; projectN
         {rows.map((r, i) => (
           <tr key={r.doc.id}>
             <Td>{i + 1}</Td><Td cls="font-semibold">{r.doc.doc_ref}</Td><Td>{r.doc.title}</Td><Td>{projectName(r.doc.project_id)}</Td>
-            <Td>{r.doc.revision}</Td><Td>{r.doc.status}</Td>
+            <Td>{r.doc.revision}</Td><Td>{r.doc.status || <span className="text-slate-400">(no status)</span>}</Td>
             <Td>{showFiles ? r.files.map((f) => <div key={f.path} className="break-all">{f.folders.slice(1).join(' / ') || '(top folder)'} / <b>{f.name}</b>{f.via === 'title' && <span className="ml-1 rounded bg-sky-100 px-1 text-[10px] text-sky-800">matched by title</span>}</div>) : r.doc.owner}</Td>
           </tr>
         ))}
@@ -39,6 +39,15 @@ function downloadCsv(files: FileEntry[]) {
   a.click()
   URL.revokeObjectURL(a.href)
 }
+function downloadMatchedCsv(rows: DocResult[], projectName: (id: string) => string) {
+  const lines = ['Project,Document Ref,Title,Revision,Tracker status,File,Folder,Matched by']
+  for (const r of rows) for (const f of r.files) lines.push([projectName(r.doc.project_id), r.doc.doc_ref, r.doc.title, r.doc.revision ?? '', r.doc.status || '(no status)', f.name, f.folders.join(' / '), f.via ?? ''].map(csvCell).join(','))
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+  a.download = 'matched-files.csv'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
 const filesTable = (files: FileEntry[]) =>
   files.length === 0 ? <p className="py-2 text-sm text-slate-400">Nothing here 🎉</p> : (
     <>
@@ -54,14 +63,12 @@ const filesTable = (files: FileEntry[]) =>
   )
 
 export default function FolderCheck() {
-  const { all, projects, statuses, projectName, today } = useData()
+  const { all, projects, projectName, today } = useData()
   const input = useRef<HTMLInputElement>(null)
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
   const [rootName, setRootName] = useState('')
   const [projectId, setProjectId] = useState('All')
-  const [keyword, setKeyword] = useState('approved')
   const [matchTitle, setMatchTitle] = useState(true)
-  const [approved, setApproved] = useState<Set<string>>(() => new Set(['Approved', 'No revision needed']))
 
   function pick(list: FileList | null) {
     if (!list || list.length === 0) return
@@ -71,9 +78,9 @@ export default function FolderCheck() {
   }
 
   const docs = useMemo(() => all.filter((d) => projectId === 'All' || d.project_id === projectId), [all, projectId])
-  const a: Analysis | null = useMemo(() => (entries ? analyze(entries, docs, { approvedKeyword: keyword, approvedStatuses: approved, matchTitle }) : null), [entries, docs, keyword, approved, matchTitle])
+  const a: Analysis | null = useMemo(() => (entries ? analyze(entries, docs, { matchTitle }) : null), [entries, docs, matchTitle])
+  const matchedFiles = useMemo(() => new Set((a?.results ?? []).flatMap((r) => r.files.map((f) => f.path))).size, [a])
   const by = (s: DocResult['state']) => a?.results.filter((r) => r.state === s) ?? []
-  const toggle = (name: string) => setApproved((o) => { const n = new Set(o); if (n.has(name)) n.delete(name); else n.add(name); return n })
 
   return (
     <div className="space-y-4">
@@ -81,26 +88,16 @@ export default function FolderCheck() {
         <Card title="Folder check: compare a folder with the tracker">
           <ol className="mb-3 list-decimal pl-5 text-sm text-slate-600">
             <li>Click <b>Choose folder</b> and pick the main folder. <b>All its subfolders are read too.</b></li>
-            <li>The app matches each file to the tracker by the <b>Document Ref. No.</b> in the file name (or by the <b>title</b>, if the name has no ref), and checks whether approved documents are already in the <b>Approved</b> folder.</li>
+            <li>The app matches each file to the tracker by the <b>Document Ref. No.</b> in the file name (or by the <b>title</b>, if the name has no ref) and shows each document's <b>status from the tracker</b>.</li>
             <li>Click <b>Print / Save as PDF</b> to get the result as a PDF.</li>
           </ol>
           <Notice kind="info">🔒 <b>Nothing is uploaded.</b> Only the file names and folder names are read, inside your own browser. The files themselves are never opened or sent anywhere.</Notice>
-          <div className="grid gap-x-4 sm:grid-cols-3">
+          <div className="max-w-md">
             <Field label="Compare with project">
               <select className={inputCls} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                 <option value="All">All projects</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-            </Field>
-            <Field label="Approved folder name contains" hint='Any folder with this text in its name counts as the Approved folder.'>
-              <input className={inputCls} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-            </Field>
-            <Field label="These tracker statuses mean “approved”" hint="Their files should be in the Approved folder.">
-              <div className="max-h-28 overflow-y-auto rounded border border-slate-200 p-2">
-                {statuses.map((s) => (
-                  <label key={s.name} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={approved.has(s.name)} onChange={() => toggle(s.name)} />{s.name}</label>
-                ))}
-              </div>
             </Field>
           </div>
           <label className="mb-3 flex items-start gap-2 text-sm">
@@ -122,7 +119,7 @@ export default function FolderCheck() {
             <h1 className="text-lg font-bold">FOLDER CHECK – FILES vs TRACKER</h1>
             <p className="text-xs text-white/80">
               Checked on: {fmtDate(today)} &nbsp;|&nbsp; Folder: {rootName || '—'} &nbsp;|&nbsp; Project: {projectId === 'All' ? 'All projects' : projectName(projectId)}
-              &nbsp;|&nbsp; Approved folder: “{keyword}”
+              
             </p>
           </div>
 
@@ -132,42 +129,38 @@ export default function FolderCheck() {
               {projectId === 'All' ? 'An admin must first upload the Excel tracker (Admin → Upload Excel). Every file below is listed as “not in the tracker” only because of that.' : 'Choose “All projects”, or pick a project that has documents.'}
             </Notice>
           )}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7 print:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 print:grid-cols-6">
             <Tile label="Files read" value={a.scanned} tone="navy" />
-            <Tile label="Approved & in Approved folder" value={by('approved-ok').length} tone="green" />
-            <Tile label="Approved: move the file" value={by('move').length} tone="red" />
-            <Tile label="In Approved folder, tracker not approved" value={by('early').length} tone="amber" />
-            <Tile label="Tracker row, no file found" value={by('no-file').length} tone="amber" />
+            <Tile label="Files matched to the tracker" value={matchedFiles} tone="green" />
+            <Tile label="Tracker rows with a file" value={by('matched').length} tone="green" />
+            <Tile label="Tracker rows, no file found" value={by('no-file').length} tone="amber" />
             <Tile label="Files not in the tracker" value={a.orphans.length} tone="grey" />
             <Tile label="Needs checking (revision?)" value={a.ambiguous.length} tone="grey" />
           </div>
           {a.ignored > 0 && <p className="text-xs text-slate-500">{a.ignored} system file(s) such as Thumbs.db were skipped.</p>}
 
-          <Card title={<span className="text-red-600">A. APPROVED IN THE TRACKER – MOVE THE FILE TO THE APPROVED FOLDER ({by('move').length})</span>}>
-            <DocRows rows={by('move')} projectName={projectName} showFiles />
-          </Card>
-          <Card title={<span className="text-amber-600">B. IN THE APPROVED FOLDER, BUT THE TRACKER SAYS NOT APPROVED ({by('early').length})</span>}>
-            <p className="mb-1 text-xs text-slate-500">Either update the status in the Excel tracker, or the file was moved too early.</p>
-            <DocRows rows={by('early')} projectName={projectName} showFiles />
-          </Card>
-          <Card title={<span className="text-amber-600">C. IN THE TRACKER, BUT NO FILE FOUND ({by('no-file').length})</span>}>
+          <Card title={<span className="text-amber-600">A. IN THE TRACKER, BUT NO FILE FOUND ({by('no-file').length})</span>}>
             <DocRows rows={by('no-file')} projectName={projectName} showFiles={false} />
           </Card>
-          <Card title={`D. FILES NOT FOUND IN THE TRACKER (${a.orphans.length})`}>
+          <Card title={`B. FILES NOT FOUND IN THE TRACKER (${a.orphans.length})`}>
             <p className="mb-1 text-xs text-slate-500">The file name has no Document Ref. No. and no title from the tracker (for the selected project).</p>
             {filesTable(a.orphans)}
           </Card>
-          <Card title={`E. NEEDS CHECKING – SEVERAL REVISIONS WITH THE SAME REF. (${a.ambiguous.length})`}>
+          <Card title={`C. NEEDS CHECKING – SEVERAL REVISIONS WITH THE SAME REF. (${a.ambiguous.length})`}>
             {a.ambiguous.length === 0 ? <p className="py-2 text-sm text-slate-400">Nothing here 🎉</p> : (
               <table className="w-full border-collapse">
                 <thead><tr><Th>#</Th><Th>File</Th><Th>Folder</Th><Th>Could be revision</Th></tr></thead>
-                <tbody>{a.ambiguous.map((x, i) => <tr key={x.file.path}><Td>{i + 1}</Td><Td cls="break-all font-semibold">{x.file.name}</Td><Td cls="break-all">{x.file.folders.join(' / ')}</Td>
-                  <Td>{x.candidates.map((d) => `${d.revision ?? '(none)'} – ${d.status}`).join(';  ')}</Td></tr>)}</tbody>
+                <tbody>{a.ambiguous.slice(0, SHOW_MAX).map((x, i) => <tr key={x.file.path}><Td>{i + 1}</Td><Td cls="break-all font-semibold">{x.file.name}</Td><Td cls="break-all">{x.file.folders.join(' / ')}</Td>
+                  <Td>{x.candidates.map((d) => `${d.revision ?? '(none)'} – ${d.status || 'no status'}`).join(';  ')}</Td></tr>)}</tbody>
               </table>
             )}
           </Card>
-          <Card title={`F. ALL GOOD – APPROVED AND ALREADY IN THE APPROVED FOLDER (${by('approved-ok').length})`}>
-            <DocRows rows={by('approved-ok')} projectName={projectName} showFiles />
+          <Card title={<span className="text-emerald-700">D. MATCHED – TRACKER ROWS THAT HAVE A FILE ({by('matched').length})</span>}>
+            <DocRows rows={by('matched').slice(0, SHOW_MAX)} projectName={projectName} showFiles />
+            {by('matched').length > SHOW_MAX && (
+              <p className="mt-2 text-xs text-slate-600">Showing the first {SHOW_MAX} of {by('matched').length}.{' '}
+                <button className="text-navy-mid underline print:hidden" onClick={() => downloadMatchedCsv(by('matched'), projectName)}>Download the full list (CSV)</button></p>
+            )}
           </Card>
         </>
       )}

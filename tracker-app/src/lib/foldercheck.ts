@@ -4,7 +4,7 @@ import type { DocC } from './logic'
 
 export interface FileEntry { path: string; name: string; folders: string[]; via?: 'ref' | 'title' }
 
-export type State = 'approved-ok' | 'move' | 'early' | 'in-progress' | 'no-file' | 'skipped'
+export type State = 'matched' | 'no-file' | 'skipped'
 export interface DocResult { doc: DocC; files: FileEntry[]; state: State }
 export interface Ambiguous { file: FileEntry; candidates: DocC[] }
 export interface Analysis {
@@ -15,10 +15,6 @@ export interface Analysis {
   scanned: number
 }
 export interface Options {
-  /** a folder whose name contains this text counts as the Approved folder */
-  approvedKeyword: string
-  /** tracker statuses that mean "approved": the file should then sit in the Approved folder */
-  approvedStatuses: Set<string>
   /** when the file name has no Document Ref. No., try to match the document TITLE instead */
   matchTitle?: boolean
 }
@@ -34,15 +30,6 @@ export function toEntry(relativePath: string): FileEntry {
 /** "MMSP_ELC 001" and "mmsp-elc-001" become the same text */
 const norm = (s: string) => s.toLowerCase().replace(/[\s_\-./\\]+/g, '-').replace(/^-+|-+$/g, '')
 const stem = (name: string) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '')
-
-export function inApprovedFolder(f: FileEntry, keyword: string): boolean {
-  const k = keyword.trim().toLowerCase()
-  if (!k) return false
-  return f.folders.some((seg) => {
-    const s = seg.toLowerCase()
-    return s.includes(k) && !/(not|un|non)[\s_-]*approved/.test(s)
-  })
-}
 
 /** Which tracker references appear in this file name? Longest reference wins ("DOC-10" beats "DOC-1"). */
 function refsIn(fileName: string, refs: Map<string, string>): string[] {
@@ -146,12 +133,7 @@ export function analyze(entries: FileEntry[], docs: DocC[], opt: Options): Analy
 
   const results: DocResult[] = docs.map((doc) => {
     const fs = attached.get(doc.id) ?? []
-    const wantsApproved = opt.approvedStatuses.has(doc.status)
-    const someApproved = fs.some((f) => inApprovedFolder(f, opt.approvedKeyword))
-    let state: State
-    if (fs.length === 0) state = /cancel/i.test(doc.status) ? 'skipped' : 'no-file'
-    else if (wantsApproved) state = someApproved ? 'approved-ok' : 'move'
-    else state = someApproved ? 'early' : 'in-progress'
+    const state: State = fs.length > 0 ? 'matched' : /cancel/i.test(doc.status) ? 'skipped' : 'no-file'
     return { doc, files: fs, state }
   })
   return { results, orphans, ambiguous, ignored: entries.length - files.length, scanned: files.length }

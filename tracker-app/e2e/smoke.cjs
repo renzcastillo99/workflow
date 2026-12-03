@@ -116,16 +116,14 @@ async function newPage(browser) {
       await page.setInputFiles('input[type=file]', root)
       await page.waitForSelector('text=FOLDER CHECK – FILES vs TRACKER')
       const tiles = await page.$$eval('div.text-3xl', (e) => e.map((x) => x.textContent))
-      check('folder check tiles: 7 files, 2 ok, 1 move, 1 early, 8 no file, 1 orphan, 1 ambiguous', tiles.join(',') === '7,2,1,1,8,1,1', tiles.join(','))
+      check('folder check tiles: 7 files read, 5 matched, 5 rows with file, 8 rows without (the Cancelled one is not counted), 1 not in tracker, 1 to check', tiles.join(',') === '7,5,5,8,1,1', tiles.join(','))
       check('subfolders were read (deep file is listed)', await page.isVisible('text=random-notes.docx'))
-      check('approved doc outside Approved folder is listed to move', await page.isVisible('section:has-text("MOVE THE FILE") >> text=MMSP-EP-106-ZWD-SCH-TECH-PSD-000002'))
+      check('matched list shows the tracker status next to the file', await page.isVisible('section:has-text("MATCHED") tr:has-text("MMSP-EP-106-ZWD-SCH-TECH-PSD-000002") >> text=Approved'))
+      check('the Approved-folder settings are gone', !(await page.isVisible('text=Approved folder name contains')) && !(await page.isVisible('text=mean “approved”')))
       check('no "tracker is empty" warning when the tracker has documents', !(await page.isVisible('text=has no documents')))
       check('system file skipped', await page.isVisible('text=1 system file(s)'))
       await page.screenshot({ path: path.join(DIR, 'foldercheck.png'), fullPage: true })
       await page.pdf({ path: path.join(DIR, 'foldercheck.pdf'), landscape: true, format: 'A4', printBackground: true })
-      await page.uncheck('label.flex:has-text("No revision needed") input')
-      const t2 = await page.$$eval('div.text-3xl', (e) => e.map((x) => x.textContent))
-      check('un-ticking "No revision needed" makes that file an early move (ok 1, early 2)', t2.join(',') === '7,1,1,2,8,1,1', t2.join(','))
     }
 
     // ---------------- project links

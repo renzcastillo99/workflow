@@ -56,12 +56,11 @@ Instead of checking files one by one, pick the **main folder**. The app reads **
 1. Open **Folder check** (visible to admins and internal users).
 2. Click **Choose folder** and pick the main folder (for example the project's document folder).
 3. The app matches each file to the tracker by the **Document Ref. No. in the file name** (case, `-` and `_` do not matter; `DOC-1` is not confused with `DOC-10`). If the name has no ref, it tries the **document title** (tick box, on by default); those matches are tagged *matched by title* so they can be double-checked. If the same ref has several revisions, it uses the revision in the name (`_RevA`, `_B`), otherwise it lists the file under *Needs checking*.
-4. It checks the **Approved folder** rule: a tracker status that means approved (default: *Approved* and *No revision needed*; you can tick others) should have its file in a folder whose name contains `approved`.
-5. **Print / Save as PDF** gives the result as a PDF.
+4. **Print / Save as PDF** gives the result as a PDF. Long lists show the first 300 rows, and the full list can be downloaded as CSV.
 
-The report lists: **A.** approved in the tracker but the file is still outside the Approved folder (move it), **B.** file already in the Approved folder but the tracker says not approved, **C.** tracker rows with no file, **D.** files not in the tracker, **E.** files that need a manual check, **F.** all good.
+The report lists: **A.** tracker rows with no file found, **B.** files not in the tracker, **C.** files that need a manual check (same ref, several revisions), **D.** matched documents with their **status from the tracker** and where the file is.
 
-**Nothing is uploaded.** Only file and folder names are read, in the browser. The app does not move files for you, because a web page cannot change your folders. It tells you what to move.
+**Nothing is uploaded.** Only file and folder names are read, in the browser. The app does not move or change files.
 
 ## Things to know
 
