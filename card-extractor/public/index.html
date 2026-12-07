@@ -79,6 +79,7 @@
       <ul id="files-list"></ul>
       <div class="row" style="margin-top:14px">
         <button id="go" disabled>Extract cards</button>
+        <label class="inline" title="Used only on pages where card borders cannot be found by image analysis (e.g. white cards packed edge to edge). Claude then sees a reduced copy of that page just to draw a box around each card, reads no text from it, and every card is still read from its own full-resolution crop. Untick to never send a whole page."><input type="checkbox" id="locator"> If card borders can't be found, let Claude locate the cards</label>
         <button id="cancel" class="secondary hidden">Stop</button>
       </div>
       <div id="progress-box" class="hidden" style="margin-top:16px">
@@ -220,7 +221,7 @@ async function sendPage(job, body, signal) {
     if (signal.aborted) throw new DOMException("aborted", "AbortError");
     try {
       const { res, data, text } = await api("/api/extract", { method: "POST", signal, body: body.bytes,
-        headers: { "Content-Type": body.type, "X-Filename": encodeURIComponent(job.file.name), "X-Page": String(job.page) } });
+        headers: { "Content-Type": body.type, "X-Filename": encodeURIComponent(job.file.name), "X-Page": String(job.page), "X-Locator": $("locator").checked ? "1" : "0" } });
       if (res.ok && data) return data;
       if (res.status === 401) { showLogin(); throw new Error("Your session expired. Log in again, then re-run."); }
       if (res.status === 413) return { fatal: `this page is ${(body.bytes.length/1048576).toFixed(1)} MB; the limit is about 4.5 MB per page. Rescan at 300 DPI or compress the PDF.` };

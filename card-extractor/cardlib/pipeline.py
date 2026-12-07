@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 
-from . import claude, detect, qr, render, validate
+from . import claude, detect, locate, qr, render, validate
 
 THUMB_WIDTH = 480
 
@@ -59,8 +59,31 @@ def _process_card(crop, filename, page_no, deadline, client):
     return row
 
 
+def _locate_if_needed(page_img, det, px_per_mm, use_locator, client, deadline):
+    """When OpenCV found nothing or was unsure (touching cards, content no card explains), ask the
+    AI locator for card boxes. It wins only if it finds MORE cards. Returns (cards, warnings, strategy)."""
+    cards, warnings, strategy = det.cards, list(det.warnings), det.strategy
+    unsure = (not cards) or bool(warnings) or strategy == "whole-image"
+    if not (unsure and locate.enabled(use_locator)):
+        return cards, warnings, strategy
+    found = locate.locate_cards(page_img, px_per_mm=px_per_mm, client=client, deadline=deadline)
+    if found.error:
+        warnings.append(f"AI card locator could not help on this page ({found.error})")
+        return cards, warnings, strategy
+    located = detect.crops_from_boxes(page_img, found.boxes) if found.boxes else []
+    if len(located) > len(cards) or (strategy == "whole-image" and located):
+        msg = (f"Card borders could not be found automatically here, so Claude located {len(located)} card(s) "
+               "on a reduced copy of this page (the cards themselves are still read from their own crops). "
+               "Check that the count matches your page")
+        if found.note:
+            msg += f"; {found.note}"
+        return located, [msg], "ai-locator"
+    return cards, warnings, strategy
+
+
 def process_upload(data: bytes, filename: str, *, page_offset: int = 0, client=None,
-                   workers: int | None = None, time_budget: float | None = None) -> dict:
+                   workers: int | None = None, time_budget: float | None = None,
+                   use_locator: bool | None = None) -> dict:
     """Process one uploaded file (normally a single PDF page or an image).
 
     Returns {"filename", "pages": [{"page", "cards_detected", "warnings"}], "rows": [...]}.
@@ -82,7 +105,10 @@ def process_upload(data: bytes, filename: str, *, page_offset: int = 0, client=N
     for local_no, page_img in pages:
         page_no = local_no + page_offset
         det = detect.detect_cards(page_img, whole_image_fallback=standalone)
-        warnings = list(det.warnings)
+        # PDF pages are rendered at a known DPI; the A4 long edge (297 mm) gives the page scale
+        px_per_mm = None if standalone else max(page_img.shape[:2]) / 297.0
+        cards, warnings, strategy = _locate_if_needed(page_img, det, px_per_mm, use_locator, client, deadline)
+        det = detect.Detection(cards, warnings, strategy)
         page_info.append({"page": page_no, "cards_detected": len(det.cards),
                           "warnings": warnings, "strategy": det.strategy})
         if not det.cards:

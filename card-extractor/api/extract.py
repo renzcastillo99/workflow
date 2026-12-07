@@ -38,7 +38,8 @@ def do_post(h):
     except ValueError:
         page_offset = 0
     try:
-        result = process_upload(data, filename, page_offset=page_offset)
+        use_locator = h.headers.get("X-Locator", "0").strip().lower() in ("1", "true", "on")
+        result = process_upload(data, filename, page_offset=page_offset, use_locator=use_locator)
     except UnsupportedInput as exc:
         return send_json(h, 422, {"error": str(exc)})
     except Exception:

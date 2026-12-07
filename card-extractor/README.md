@@ -16,7 +16,8 @@ table <- rows <---------------------------   - ONE Claude vision call per card (
 Export .xlsx / CSV (built in the browser)         4. retry x3, never drop a card; validate; return JSON
 ```
 
-* **One cropped card = one API call.** A whole page is never sent to the model.
+* **One cropped card = one API call.** Text is only ever read from a single cropped card. The one
+  exception is the optional card locator below, which sees a reduced page copy but reads no text.
 * The model transcribes exactly as printed (no translation, no cleanup), leaves absent fields empty,
   and flags uncertain readings in **Notes**. Output is constrained to a fixed JSON schema.
 * QR codes are decoded by a dedicated library, never by the vision model, and never fetched.
@@ -27,6 +28,29 @@ Export .xlsx / CSV (built in the browser)         4. retry x3, never drop a card
   digits, unreadable `?` characters, malformed websites, rows with no name/company.
 * The page header lists **cards detected per page**, with warnings when content on a page was not
   matched to a card (a card may have been missed or merged). Compare it with your physical stack.
+
+## When cards touch: the AI card locator (fallback)
+
+White cards packed edge to edge on white paper have no visible borders, so OpenCV cannot separate
+them (on a real 8-page sheet of ~10 cards per page it found about 9 cards in total). When OpenCV finds
+no cards or is unsure, the page is handled by a **card locator**:
+
+1. Claude gets a **reduced copy** of that page (max 1568 px, JPEG) and is asked **only** for the box
+   around each card. It transcribes nothing.
+2. Every card is cropped from the original 300 DPI render and read by its **own one-card call**, exactly
+   as for OpenCV crops (same prompt, QR decoding, retries and validation).
+3. The locator replaces OpenCV only if it finds **more** cards. The page header says
+   "Claude located N card(s)", so compare N with your physical page.
+
+It is **off by default** (it is the only case where a whole page is shown to Claude). Tick *If card
+borders can't be found, let Claude locate the cards* before extracting to use it, or block it for
+everyone with `CARD_LOCATOR=off`. With it off, such pages show `NO CARDS DETECTED`.
+The reduced page copy is the only time more than one card is visible to Claude at once; if your
+policy forbids that, turn it off and scan cards on a **black sheet with ~5 mm gaps** instead (OpenCV
+handles that reliably).
+
+Not verified: box accuracy depends on the model. The padded boxes can include a sliver of a neighbour
+or clip an edge; always spot-check pages that used the locator.
 
 ## Export format
 
@@ -85,6 +109,8 @@ The card image and page/card numbers are shown in the table for checking, but ar
    | `CLAUDE_MODEL` | no | default `claude-opus-5-5` |
    | `CLAUDE_EFFORT` | no | thinking depth, default `high` (`low`/`medium`/`high`/`xhigh`/`max`); `none` to omit |
    | `CLAUDE_CONCURRENCY` | no | parallel card calls per page, default `8` |
+   | `CARD_LOCATOR` | no | `off` blocks the optional AI card locator for everyone (otherwise each run opts in with a checkbox, default unticked) |
+   | `CLAUDE_LOCATOR_EFFORT` | no | thinking depth for the locator call, default `medium` |
    | `FUNCTION_TIME_BUDGET` | no | seconds before remaining cards on a page fail loudly, default `270` (keep below `maxDuration`) |
 
 3. Deploy. `vercel.json` sets `maxDuration` to 300 s for `api/extract.py` and uses Python 3.12

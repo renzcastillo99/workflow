@@ -295,3 +295,27 @@ def detect_cards(page: np.ndarray, *, whole_image_fallback: bool = False) -> Det
                          "small text may be misread")
         cards.append(CardCrop(image=crop, index=i, notes=notes, row=positions[i - 1][0], col=positions[i - 1][1]))
     return Detection(cards, warnings, strategy)
+
+
+def crops_from_boxes(page: np.ndarray, boxes) -> list[CardCrop]:
+    """Crop axis-aligned boxes (x0, y0, x1, y1 in page pixels), e.g. from the AI locator, into
+    CardCrops in reading order. The crops come from the full-resolution page."""
+    items = []
+    for x0, y0, x1, y1 in boxes:
+        pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=np.float32)
+        items.append((pts, float((x1 - x0) * (y1 - y0)), 1.0))
+    ordered, positions = _reading_order(items)
+    cards = []
+    for i, (pts, _area, _fill) in enumerate(ordered, start=1):
+        x0, y0 = int(pts[:, 0].min()), int(pts[:, 1].min())
+        x1, y1 = int(pts[:, 0].max()), int(pts[:, 1].max())
+        crop = page[y0:y1, x0:x1].copy()
+        long_edge = max(crop.shape[:2])
+        if long_edge > MAX_CROP_LONG_EDGE:
+            f = MAX_CROP_LONG_EDGE / long_edge
+            crop = cv2.resize(crop, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+        notes = []
+        if long_edge < LOW_RES_LONG_EDGE:
+            notes.append(f"Low-resolution crop ({crop.shape[1]}x{crop.shape[0]} px); small text may be misread")
+        cards.append(CardCrop(image=crop, index=i, notes=notes, row=positions[i - 1][0], col=positions[i - 1][1]))
+    return cards
