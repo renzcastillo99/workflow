@@ -47,36 +47,36 @@ const OUT = process.env.OUT;
   assert.match(pagesText, /Page 1: 8 cards detected/);
   assert.match(pagesText, /Page 2: 6 cards detected/);
   const headers = await page.locator("#table thead th").allTextContents();
-  assert.deepStrictEqual(headers.slice(2), ["Source File","Name","Title","Company","Address","Email","Mobile","Phone","Fax","Website","QR Code / Link","Notes"]);
+  assert.deepStrictEqual(headers.slice(2), ["Source File","Name","Title","Company","Address","Email","Mobile","Phone","Fax","Website","Notes","QR Code / Link"]);
   assert(await page.locator("#table tbody tr.flag").count() >= 1, "the bad-email row must be highlighted");
   assert(await page.locator("#table tbody img").count() === 14, "every card has a thumbnail");
+  assert.match(await page.locator("#table tbody tr").first().locator("td").nth(2).textContent(), /^scan\.pdf::page1 \[row1-col1\]$/);
+  assert.match(await page.locator("#table tbody tr").nth(13).locator("td").nth(2).textContent(), /^scan\.pdf::page2 \[row3-col2\]$/);
   await page.screenshot({ path: OUT + "/results.png" });
 
-  // --- inline edit, then export ---
+  // --- inline edit, then export Excel ---
   const nameCell = page.locator("#table tbody tr").nth(1).locator("td").nth(3);   // idx, thumb, source, NAME
   await nameCell.click();
   await page.keyboard.press("Control+A");
   await page.keyboard.type("EDITED NAME");
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#export")]);
-  const file = OUT + "/export.csv";
-  await dl.saveAs(file);
-  const raw = fs.readFileSync(file);
-  assert.strictEqual(raw.slice(0, 3).toString("hex"), "efbbbf", "CSV starts with a UTF-8 BOM");
-  const text = raw.toString("utf8").replace(/^﻿/, "");
-  const lines = text.trim().split("\r\n");
-  assert.strictEqual(lines[0], "Source File,Name,Title,Company,Address,Email,Mobile,Phone,Fax,Website,QR Code / Link,Notes");
-  assert(text.includes("EDITED NAME"), "edits must be exported");
-  assert(text.includes("王小明") && text.includes("星辰科技有限公司"), "non-Latin text preserved");
-  assert(text.includes('"=""+63 917 123 4567"""'), "phone protected for Excel by default");
-  assert(/CHECK: Email has no '@'/.test(text), "validation note exported");
-  assert(/last digit could be 3 or 8/.test(text), "model note exported");
+  const [dx] = await Promise.all([page.waitForEvent("download"), page.click("#export-xlsx")]);
+  assert.match(dx.suggestedFilename(), /^business_cards_\d{4}-\d{2}-\d{2}\.xlsx$/);
+  await dx.saveAs(OUT + "/export.xlsx");
 
-  // plain export (protect off)
-  await page.uncheck("#protect");
-  const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#export")]);
-  await dl2.saveAs(OUT + "/export_plain.csv");
-  const plain = fs.readFileSync(OUT + "/export_plain.csv", "utf8");
-  assert(plain.includes(",+63 917 123 4567,") && !plain.includes('="'), "plain phone export has no wrapper");
+  // --- CSV: plain by default, wrapped phones when the box is ticked ---
+  const [dc] = await Promise.all([page.waitForEvent("download"), page.click("#export-csv")]);
+  await dc.saveAs(OUT + "/export_plain.csv");
+  const raw = fs.readFileSync(OUT + "/export_plain.csv");
+  assert.strictEqual(raw.slice(0, 3).toString("hex"), "efbbbf", "CSV starts with a UTF-8 BOM");
+  const text = raw.toString("utf8").replace(/^\uFEFF/, "");
+  assert.strictEqual(text.trim().split("\r\n")[0], "Source File,Name,Title,Company,Address,Email,Mobile,Phone,Fax,Website,Notes,QR Code / Link");
+  assert(text.includes("EDITED NAME") && text.includes("王小明") && text.includes("星辰科技有限公司"), "edits + non-Latin text exported");
+  assert(text.includes(",+63 917 123 4567,") && !text.includes('="'), "plain CSV has no phone wrapper");
+  assert(/CHECK: Email has no '@'/.test(text) && /last digit could be 3 or 8/.test(text), "validation + model notes exported");
+  await page.check("#protect");
+  const [dw] = await Promise.all([page.waitForEvent("download"), page.click("#export-csv")]);
+  await dw.saveAs(OUT + "/export_wrapped.csv");
+  assert(fs.readFileSync(OUT + "/export_wrapped.csv", "utf8").includes('"=""+63 917 123 4567"""'), "wrapped phones when ticked");
 
   // --- lightbox, start over ---
   await page.locator("#table tbody img").first().click();

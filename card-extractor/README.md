@@ -13,7 +13,7 @@ send one page per request                 2. find + crop each card, deskew     (
 show "Processing page 2 of 5..."          3. per card, in parallel:
                                              - decode QR codes                 (zxing-cpp)
 table <- rows <---------------------------   - ONE Claude vision call per card (anthropic SDK)
-Export CSV (built in the browser)         4. retry x3, never drop a card; validate; return JSON
+Export .xlsx / CSV (built in the browser)         4. retry x3, never drop a card; validate; return JSON
 ```
 
 * **One cropped card = one API call.** A whole page is never sent to the model.
@@ -28,9 +28,24 @@ Export CSV (built in the browser)         4. retry x3, never drop a card; valida
 * The page header lists **cards detected per page**, with warnings when content on a page was not
   matched to a card (a card may have been missed or merged). Compare it with your physical stack.
 
-CSV columns: `Source File, Name, Title, Company, Address, Email, Mobile, Phone, Fax, Website, QR Code / Link, Notes`
-(UTF-8 with BOM so Excel shows Chinese/Japanese correctly). Page/card numbers and the card image are
-shown in the table to help you check rows, but are not in the CSV.
+## Export format
+
+**Export Excel (.xlsx)** reproduces the layout of the earlier `business_cards_1.1.xlsx` export:
+
+`Source File, Name, Title, Company, Address, Email, Mobile, Phone, Fax, Website, Notes` (columns A-K, same
+names and order), plus **`QR Code / Link` as column L** (at the end so A-K stay where they were).
+
+* `Source File` is `<file>::page<N> [row<R>-col<C>]`, e.g. `scanned_pdf.pdf::page1 [row2-col1]`
+  (row/col = position of the card on the page in reading order).
+* Empty fields are truly blank cells; every value is text, so `+63...` and leading zeros survive.
+* Address lines are joined with `, ` (as before); several emails/numbers on one card are joined with ` | `.
+* Sheet `Sheet1`, bold header, frozen header row, filters on.
+
+**Export CSV** has the same columns (UTF-8 with BOM). Tick *wrap phone numbers for Excel* only if you
+will double-click the CSV open in Excel; leave it off for importing into Outlook or other tools.
+
+The workbook is generated in the browser from the data already returned (no extra server call).
+The card image and page/card numbers are shown in the table for checking, but are not exported.
 
 ## Deploy to Vercel
 

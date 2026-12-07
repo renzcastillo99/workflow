@@ -37,6 +37,8 @@ class CardCrop:
     image: np.ndarray
     index: int
     notes: list[str] = field(default_factory=list)
+    row: int = 1          # 1-based grid position on the page (reading order)
+    col: int = 1
 
 
 @dataclass
@@ -203,9 +205,10 @@ def _warp(page: np.ndarray, box_small: np.ndarray, scale: float) -> np.ndarray:
 
 
 def _reading_order(items):
-    """Sort (box, ...) into rows (top to bottom) then left to right."""
+    """Sort items into rows (top to bottom) then left to right.
+    Returns (sorted_items, [(row, col), ...]) with 1-based grid positions."""
     if not items:
-        return items
+        return items, []
     centers = [b[0].mean(axis=0) for b in items]
     heights = [np.ptp(b[0][:, 1]) for b in items]
     tol = 0.5 * float(np.median(heights))
@@ -218,10 +221,12 @@ def _reading_order(items):
             rows.append(current)
             current = [i]
     rows.append(current)
-    result = []
-    for row in rows:
-        result.extend(items[i] for i in sorted(row, key=lambda i: centers[i][0]))
-    return result
+    result, positions = [], []
+    for r, row in enumerate(rows, start=1):
+        for c, i in enumerate(sorted(row, key=lambda i: centers[i][0]), start=1):
+            result.append(items[i])
+            positions.append((r, c))
+    return result, positions
 
 
 def detect_cards(page: np.ndarray, *, whole_image_fallback: bool = False) -> Detection:
@@ -265,7 +270,7 @@ def detect_cards(page: np.ndarray, *, whole_image_fallback: bool = False) -> Det
             msg += " (large regions were found but did not look like single cards; cards may be touching)"
         return Detection([], [msg], strategy)
 
-    ordered = _reading_order(chosen)
+    ordered, positions = _reading_order(chosen)
     areas = [c[1] for c in ordered]
     median_area = float(np.median(areas))
     touching = [a for a in rejected_by.get(strategy, []) if a >= TOUCHING_AREA_RATIO * median_area]
@@ -288,5 +293,5 @@ def detect_cards(page: np.ndarray, *, whole_image_fallback: bool = False) -> Det
         if max(crop.shape[:2]) < LOW_RES_LONG_EDGE:
             notes.append(f"Low-resolution crop ({crop.shape[1]}x{crop.shape[0]} px); "
                          "small text may be misread")
-        cards.append(CardCrop(image=crop, index=i, notes=notes))
+        cards.append(CardCrop(image=crop, index=i, notes=notes, row=positions[i - 1][0], col=positions[i - 1][1]))
     return Detection(cards, warnings, strategy)

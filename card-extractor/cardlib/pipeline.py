@@ -39,7 +39,8 @@ def _process_card(crop, filename, page_no, deadline, client):
     qr_texts = qr.decode_qr(crop.image)
     result = claude.extract_card(image_bytes, media_type, client=client, deadline=deadline)
 
-    row = {"page": page_no, "card": crop.index, "source_file": filename,
+    label = f"{filename}::page{page_no} [row{crop.row}-col{crop.col}]"
+    row = {"page": page_no, "card": crop.index, "source_file": label,
            **{k: "" for k in claude.FIELDS}, "qr": " | ".join(qr_texts), "thumb": _thumbnail_b64(crop.image)}
     notes = list(crop.notes)
 
@@ -85,7 +86,7 @@ def process_upload(data: bytes, filename: str, *, page_offset: int = 0, client=N
         page_info.append({"page": page_no, "cards_detected": len(det.cards),
                           "warnings": warnings, "strategy": det.strategy})
         if not det.cards:
-            rows.append({"page": page_no, "card": 0, "source_file": filename,
+            rows.append({"page": page_no, "card": 0, "source_file": f"{filename}::page{page_no}",
                          **{k: "" for k in claude.FIELDS}, "qr": "", "thumb": "",
                          "notes": f"NO CARDS DETECTED on page {page_no}; check this page manually"})
             continue

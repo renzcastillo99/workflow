@@ -18,7 +18,9 @@ def test_end_to_end_page_with_fake_model():
     assert len(out["rows"]) == 8 and len(client.calls) == 8          # exactly one API call per card
     assert out["pages"][0]["page"] == 5 and out["pages"][0]["cards_detected"] == 8
     assert [r["card"] for r in out["rows"]] == list(range(1, 9))
-    assert {r["source_file"] for r in out["rows"]} == {"scan.pdf"}
+    # same labelling as the earlier Excel export: file::pageN [rowR-colC]
+    assert [r["source_file"] for r in out["rows"]] == [
+        f"scan.pdf::page5 [row{r}-col{c}]" for r in range(1, 5) for c in (1, 2)]
     # every call carried exactly one small cropped image, never the full page
     for call in client.calls:
         import base64
@@ -58,6 +60,7 @@ def test_blank_page_returns_visible_row_not_nothing():
     out = pipeline.process_upload(pdf, "blank.pdf", client=client)
     assert client.calls == []
     assert len(out["rows"]) == 1 and "NO CARDS DETECTED" in out["rows"][0]["notes"]
+    assert out["rows"][0]["source_file"] == "blank.pdf::page1"
 
 
 def test_multi_page_pdf_numbers_pages_and_standalone_image_works():
