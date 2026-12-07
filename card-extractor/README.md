@@ -107,8 +107,9 @@ The card image and page/card numbers are shown in the table for checking, but ar
    | `APP_PASSWORD` | yes | the shared password |
    | `ANTHROPIC_API_KEY` | yes | Claude API key |
    | `SESSION_SECRET` | no | signing secret for the session cookie (defaults to a key derived from `APP_PASSWORD`; changing either logs everyone out) |
-   | `CLAUDE_MODEL` | no | default `claude-opus-5-5` |
-   | `CLAUDE_EFFORT` | no | thinking depth, default `high` (`low`/`medium`/`high`/`xhigh`/`max`); `none` to omit |
+   | `CLAUDE_MODEL` | no | model that reads each card, default `claude-sonnet-5-5` (use `claude-opus-5-5` for hard handwriting or damaged cards, at several times the cost) |
+   | `CLAUDE_EFFORT` | no | thinking depth for card reading, default `low` (`low`/`medium`/`high`/`xhigh`/`max`); `none` to omit. Higher = slower and more expensive |
+   | `CLAUDE_LOCATOR_MODEL` | no | model for the card locator, default `claude-opus-5-5` (one small call per page, only when OpenCV fails) |
    | `CLAUDE_CONCURRENCY` | no | parallel card calls per page, default `8` |
    | `CARD_LOCATOR` | no | `off` blocks the AI card locator fallback for everyone (default: on; each run can untick it in the page) |
    | `CLAUDE_LOCATOR_EFFORT` | no | thinking depth for the locator call, default `medium` |

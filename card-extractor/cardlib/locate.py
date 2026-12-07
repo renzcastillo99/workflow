@@ -91,7 +91,8 @@ def _prepare(page: np.ndarray):
 
 def _request(jpeg: bytes, width: int, height: int, page_mm: str) -> dict:
     kwargs = dict(
-        model=os.environ.get("CLAUDE_MODEL") or "claude-opus-5-5",
+        # one small call per page: keep the stronger model, box accuracy decides the card count
+        model=os.environ.get("CLAUDE_LOCATOR_MODEL") or "claude-opus-5-5",
         max_tokens=MAX_OUTPUT_TOKENS,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": [

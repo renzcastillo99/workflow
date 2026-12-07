@@ -12,7 +12,8 @@ import anthropic
 
 FIELDS = ["name", "title", "company", "address", "email", "mobile", "phone", "fax", "website", "notes"]
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-5"     # cheaper, plenty for printed cards; set CLAUDE_MODEL to change
+DEFAULT_EFFORT = "low"
 MAX_RETRIES = 3                 # retries after the first attempt
 MAX_OUTPUT_TOKENS = 16000       # generous: thinking tokens count against this too
 REQUEST_TIMEOUT_SECONDS = 100.0
@@ -166,7 +167,7 @@ def _request_kwargs(image_bytes: bytes, media_type: str) -> dict:
     )
     if _params_mode == "full":
         output_config: dict = {"format": {"type": "json_schema", "schema": SCHEMA}}
-        effort = (os.environ.get("CLAUDE_EFFORT") or "high").strip().lower()
+        effort = (os.environ.get("CLAUDE_EFFORT") or DEFAULT_EFFORT).strip().lower()
         if effort not in ("", "none", "off"):
             output_config["effort"] = effort
         kwargs["output_config"] = output_config
