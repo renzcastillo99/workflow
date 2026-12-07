@@ -60,11 +60,14 @@ RULES
      with single spaces (no line breaks).
    - title: job title / position (include a department if it is part of the title line). If it
      runs over several lines, join them with a single space.
-   - company: company or organisation name, on ONE line (join wrapped lines with a single space).
-     If several names are printed (a brand or logo name and the legal entity, a parent company),
-     include each, separated by " | ". Never put a company name in the address.
+   - company: the ONE organisation the person works for, on one line (join wrapped lines with a
+     single space). If a short logo or brand name and a full legal name are both printed, give the
+     full legal name only. Do not add slogans, taglines, group affiliations ("A Metro Pacific
+     Tollway Company"), certification marks or partner logos. Never put a company name in the
+     address.
    - address: the postal address WITHOUT its label word ("Add:", "Address:"), one printed line per
-     line, joined with a newline (\\n).
+     line, joined with a newline (\\n). A department or division name is not part of the address:
+     put it in title.
    - email: email address(es).
    - mobile: a number labelled mobile / cell / M / 手机 / 携帯 or similar.
    - phone: a number labelled tel / T / phone / office / direct / 电话 or similar. Direct lines
@@ -104,6 +107,10 @@ RULES
    correct orientation. If the image shows more than one business card, transcribe only the
    most complete one and add the note "MULTIPLE CARDS IN IMAGE". If it is not a business card or
    has no readable text, return every field as "" and say so in "notes".
+
+8. HANDWRITING. Pen or pencil writing added to the card (numbers, names, initials) is not printed
+   contact data and may belong to someone else: never put it in a field. Copy it exactly into
+   "notes" as "EXTRA: handwritten ...". Likewise ignore numbers that are struck through, and say so.
 """
 
 
