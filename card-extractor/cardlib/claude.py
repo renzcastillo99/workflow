@@ -5,6 +5,8 @@ import base64
 import json
 import os
 import random
+import re
+import threading
 import time
 from dataclasses import dataclass
 
@@ -54,13 +56,17 @@ RULES
    scripts, include both in print order separated by " | ".
 
 3. FIELDS
-   - name: the person's full name as printed.
-   - title: job title / position (include a department if it is part of the title line).
-   - company: company or organisation name.
-   - address: the postal address, one printed line per line, joined with a newline (\\n).
+   - name: the person's full name as printed. If it runs over several lines, write it on ONE line
+     with single spaces (no line breaks).
+   - title: job title / position (include a department if it is part of the title line). If it
+     runs over several lines, join them with a single space.
+   - company: company or organisation name, on ONE line (join wrapped lines with a single space).
+   - address: the postal address WITHOUT its label word ("Add:", "Address:"), one printed line per
+     line, joined with a newline (\\n).
    - email: email address(es).
    - mobile: a number labelled mobile / cell / M / 手机 / 携帯 or similar.
-   - phone: a number labelled tel / T / phone / office / direct / 电话 or similar. A number with
+   - phone: a number labelled tel / T / phone / office / direct / 电话 or similar. Direct lines
+     (D.L. / DL) and trunk lines (T.L. / TL) are phone numbers too: include them. A number with
      no label at all goes here, and you add a note saying it was unlabelled.
    - fax: a number labelled fax / F / 传真 or similar.
    - website: web address(es) exactly as printed.
@@ -94,9 +100,48 @@ RULES
 
 
 class ExtractionError(Exception):
-    def __init__(self, message: str, retryable: bool = True):
+    """One request failed. `fatal` means the account/key/model is unusable: retrying or carrying on with
+    other cards and pages cannot help, so the whole run stops."""
+
+    def __init__(self, message: str, retryable: bool = True, fatal: bool = False):
         super().__init__(message)
-        self.retryable = retryable
+        self.fatal = fatal
+        self.retryable = retryable and not fatal
+
+
+class FatalApiError(Exception):
+    """Raised by the pipeline to stop a run (no credit, bad key, unknown model)."""
+
+
+class StopSignal(threading.Event):
+    """Shared by every API call of one request: the first fatal error trips it and the rest skip their calls."""
+
+    def __init__(self):
+        super().__init__()
+        self.reason = ""
+
+    def trip(self, reason: str):
+        if not self.is_set():
+            self.reason = reason
+            self.set()
+
+
+class Usage:
+    """Token counter for one request, so the page can show what a run used."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.calls = self.input_tokens = self.output_tokens = 0
+
+    def add(self, response):
+        u = getattr(response, "usage", None)
+        with self._lock:
+            self.calls += 1
+            self.input_tokens += int(getattr(u, "input_tokens", 0) or 0)
+            self.output_tokens += int(getattr(u, "output_tokens", 0) or 0)
+
+    def as_dict(self) -> dict:
+        return {"calls": self.calls, "input_tokens": self.input_tokens, "output_tokens": self.output_tokens}
 
 
 @dataclass
@@ -104,10 +149,49 @@ class ExtractResult:
     fields: dict | None
     error: str | None
     attempts: int
+    fatal: bool = False
 
 
 _client = None
-_params_mode = "full"           # drops to "minimal" if the API rejects the request options
+_params_mode = "full"           # drops to "minimal" ONLY if the API says an option is unsupported
+
+BILLING_HELP = ("Anthropic credit balance is too low. Add credits (console.anthropic.com > Plans & Billing), "
+                "then run the remaining pages again")
+_BILLING = re.compile(r"credit balance|billing|payment required", re.I)
+_OPTION = re.compile(r"output_config|output_format|effort|json_schema|structured[ _]output|thinking|"
+                     r"extra inputs|unknown (?:field|parameter)|unrecognized (?:field|request argument)", re.I)
+
+
+def _api_text(exc) -> str:
+    return str(getattr(exc, "message", None) or exc)
+
+
+def is_option_rejection(exc) -> bool:
+    """True only when a 400 complains about a request OPTION (effort / structured output) the model does not
+    support. Billing and every other 400 must NOT trigger the fallback: that silently drops the effort
+    setting for the whole server process (more expensive) and the JSON schema (less reliable)."""
+    text = _api_text(exc)
+    return not _BILLING.search(text) and bool(_OPTION.search(text))
+
+
+def translate_error(exc, what: str = "request") -> ExtractionError:
+    """Turn an SDK exception into an ExtractionError (fatal ones stop the whole run)."""
+    if isinstance(exc, anthropic.APIStatusError):
+        status, text = exc.status_code, _api_text(exc)
+        if status == 402 or _BILLING.search(text):
+            return ExtractionError(f"{BILLING_HELP} (API said: {text})", fatal=True)
+        if isinstance(exc, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
+            return ExtractionError(f"API key problem ({status}): {text}. Check ANTHROPIC_API_KEY", fatal=True)
+        if isinstance(exc, anthropic.NotFoundError):
+            return ExtractionError(f"Model not found (404): {text}. Check CLAUDE_MODEL / CLAUDE_LOCATOR_MODEL", fatal=True)
+        if isinstance(exc, anthropic.BadRequestError):
+            return ExtractionError(f"API rejected the {what} (400): {text}", retryable=False)
+        if isinstance(exc, anthropic.RateLimitError):
+            return ExtractionError("rate limited (429)")
+        return ExtractionError(f"Claude API error ({status})")
+    if isinstance(exc, anthropic.APITimeoutError):
+        return ExtractionError(f"the {what} to the Claude API timed out")
+    return ExtractionError(f"could not reach the Claude API: {exc}")
 
 
 def get_client():
@@ -174,7 +258,7 @@ def _request_kwargs(image_bytes: bytes, media_type: str) -> dict:
     return kwargs
 
 
-def _call_once(client, image_bytes: bytes, media_type: str, timeout: float) -> dict:
+def _call_once(client, image_bytes: bytes, media_type: str, timeout: float, usage: Usage | None = None) -> dict:
     global _params_mode
     while True:
         try:
@@ -182,25 +266,17 @@ def _call_once(client, image_bytes: bytes, media_type: str, timeout: float) -> d
                 **_request_kwargs(image_bytes, media_type))
             break
         except anthropic.BadRequestError as exc:
-            if _params_mode == "full":
-                # Options such as effort / structured output may not be supported by the
-                # chosen model: fall back to a plain request (the prompt still demands JSON).
+            if _params_mode == "full" and is_option_rejection(exc):
+                # The model does not support effort / structured output: fall back to a plain request
+                # (the prompt still demands JSON). Any other 400 (e.g. no credit) is NOT a reason to do this.
                 _params_mode = "minimal"
                 continue
-            raise ExtractionError(f"API rejected the request (400): {exc.message}", retryable=False)
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-            raise ExtractionError(f"API key problem ({exc.status_code}): {exc.message}", retryable=False)
-        except anthropic.NotFoundError as exc:
-            raise ExtractionError(f"Model not found (404): {exc.message}", retryable=False)
-        except anthropic.RateLimitError:
-            raise ExtractionError("rate limited (429)")
-        except anthropic.APITimeoutError:
-            raise ExtractionError("request to the Claude API timed out")
-        except anthropic.APIConnectionError as exc:
-            raise ExtractionError(f"could not reach the Claude API: {exc}")
-        except anthropic.APIStatusError as exc:
-            raise ExtractionError(f"Claude API error ({exc.status_code})")
+            raise translate_error(exc)
+        except anthropic.APIError as exc:
+            raise translate_error(exc)
 
+    if usage is not None:
+        usage.add(response)
     stop = getattr(response, "stop_reason", None)
     if stop == "refusal":
         raise ExtractionError("the model declined to process this image", retryable=False)
@@ -212,12 +288,15 @@ def _call_once(client, image_bytes: bytes, media_type: str, timeout: float) -> d
 
 def extract_card(image_bytes: bytes, media_type: str = "image/png", *, client=None,
                  deadline: float | None = None, max_retries: int = MAX_RETRIES,
-                 sleep=time.sleep) -> ExtractResult:
-    """Read one card image. Retries on API errors and invalid JSON; never raises."""
+                 sleep=time.sleep, stop: StopSignal | None = None, usage: Usage | None = None) -> ExtractResult:
+    """Read one card image. Retries on API errors and invalid JSON; never raises.
+    A fatal API error (no credit, bad key) trips `stop` so the other cards of the run skip their calls."""
     client = client or get_client()
     last_error = "unknown error"
     attempts = 0
     for attempt in range(max_retries + 1):
+        if stop is not None and stop.is_set():
+            return ExtractResult(None, "skipped: the run was stopped by an earlier fatal API error", attempts, True)
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining < 8:
             return ExtractResult(None, "time budget for this page was exhausted"
@@ -225,9 +304,13 @@ def extract_card(image_bytes: bytes, media_type: str = "image/png", *, client=No
         attempts += 1
         timeout = REQUEST_TIMEOUT_SECONDS if remaining is None else max(5.0, min(REQUEST_TIMEOUT_SECONDS, remaining - 3))
         try:
-            return ExtractResult(_call_once(client, image_bytes, media_type, timeout), None, attempts)
+            return ExtractResult(_call_once(client, image_bytes, media_type, timeout, usage), None, attempts)
         except ExtractionError as exc:
             last_error = str(exc)
+            if exc.fatal:
+                if stop is not None:
+                    stop.trip(last_error)
+                return ExtractResult(None, last_error, attempts, True)
             if not exc.retryable:
                 return ExtractResult(None, last_error, attempts)
         except Exception as exc:  # defensive: never let one card take the page down

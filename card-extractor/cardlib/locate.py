@@ -19,7 +19,7 @@ import anthropic
 import cv2
 import numpy as np
 
-from .claude import ExtractionError, get_client
+from .claude import ExtractionError, StopSignal, Usage, get_client, is_option_rejection, translate_error
 
 MAX_LONG_EDGE = 1568             # the API downsizes larger images anyway; coordinates stay exact
 PAD_FRAC = 0.010                 # outward margin (of the long edge) for localisation error
@@ -65,6 +65,7 @@ class LocateResult:
     boxes: list          # [(x0, y0, x1, y1)] in ORIGINAL page pixel coordinates, padded, in no particular order
     error: str | None = None
     note: str = ""
+    fatal: bool = False  # no credit / bad key / unknown model: the whole run must stop
 
 
 _params_mode = "full"
@@ -164,29 +165,22 @@ def clean_boxes(boxes, width: int, height: int):
     return kept, dropped
 
 
-def _call(client, jpeg, width, height, page_mm, timeout):
+def _call(client, jpeg, width, height, page_mm, timeout, usage=None):
     global _params_mode
     while True:
         try:
             resp = client.with_options(timeout=timeout).messages.create(**_request(jpeg, width, height, page_mm))
             break
         except anthropic.BadRequestError as exc:
-            if _params_mode == "full":
+            # only an "option not supported" 400 may drop effort / structured output (never a billing 400)
+            if _params_mode == "full" and is_option_rejection(exc):
                 _params_mode = "minimal"
                 continue
-            raise ExtractionError(f"API rejected the locate request (400): {exc.message}", retryable=False)
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-            raise ExtractionError(f"API key problem ({exc.status_code}): {exc.message}", retryable=False)
-        except anthropic.NotFoundError as exc:
-            raise ExtractionError(f"Model not found (404): {exc.message}", retryable=False)
-        except anthropic.RateLimitError:
-            raise ExtractionError("rate limited (429)")
-        except anthropic.APITimeoutError:
-            raise ExtractionError("locate request timed out")
-        except anthropic.APIConnectionError as exc:
-            raise ExtractionError(f"could not reach the Claude API: {exc}")
-        except anthropic.APIStatusError as exc:
-            raise ExtractionError(f"Claude API error ({exc.status_code})")
+            raise translate_error(exc, "locate request")
+        except anthropic.APIError as exc:
+            raise translate_error(exc, "locate request")
+    if usage is not None:
+        usage.add(resp)
     stop = getattr(resp, "stop_reason", None)
     if stop == "refusal":
         raise ExtractionError("the model declined to process this page", retryable=False)
@@ -197,9 +191,12 @@ def _call(client, jpeg, width, height, page_mm, timeout):
 
 
 def locate_cards(page: np.ndarray, *, px_per_mm: float | None = None, client=None,
-                 deadline: float | None = None, sleep=time.sleep) -> LocateResult:
+                 deadline: float | None = None, sleep=time.sleep,
+                 stop: StopSignal | None = None, usage: Usage | None = None) -> LocateResult:
     """Ask Claude for card bounding boxes on a reduced copy of `page`. Never raises."""
     h, w = page.shape[:2]
+    if stop is not None and stop.is_set():
+        return LocateResult([], "skipped: the run was stopped by an earlier fatal API error", fatal=True)
     try:
         jpeg, sw, sh, scale = _prepare(page)
     except ExtractionError as exc:
@@ -214,7 +211,7 @@ def locate_cards(page: np.ndarray, *, px_per_mm: float | None = None, client=Non
                                     + (f" (last error: {last})" if attempt else ""))
         timeout = TIMEOUT_SECONDS if remaining is None else max(10.0, min(TIMEOUT_SECONDS, remaining - 10))
         try:
-            raw = _call(client, jpeg, sw, sh, page_mm, timeout)
+            raw = _call(client, jpeg, sw, sh, page_mm, timeout, usage)
             boxes, dropped = clean_boxes(raw, sw, sh)
             pad = PAD_FRAC * max(sw, sh)
             out = []
@@ -226,6 +223,10 @@ def locate_cards(page: np.ndarray, *, px_per_mm: float | None = None, client=Non
             return LocateResult(out, None, note)
         except ExtractionError as exc:
             last = str(exc)
+            if exc.fatal:
+                if stop is not None:
+                    stop.trip(last)
+                return LocateResult([], last, fatal=True)
             if not exc.retryable:
                 return LocateResult([], last)
         except Exception as exc:  # never take the page down

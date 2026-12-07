@@ -16,6 +16,7 @@ from urllib.parse import unquote
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cardlib import auth  # noqa: E402
+from cardlib.claude import FatalApiError  # noqa: E402
 from cardlib.http import read_body, send_json  # noqa: E402
 from cardlib.pipeline import process_upload  # noqa: E402
 from cardlib.render import UnsupportedInput  # noqa: E402
@@ -28,7 +29,7 @@ def do_post(h):
     if not auth.is_authenticated(h.headers):
         return send_json(h, 401, {"error": "Not logged in"})
     if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
-        return send_json(h, 500, {"error": "ANTHROPIC_API_KEY is not configured on the server"})
+        return send_json(h, 500, {"error": "ANTHROPIC_API_KEY is not configured on the server", "stop": True})
     data = read_body(h, MAX_BODY_BYTES)
     if data is None:
         return
@@ -42,6 +43,9 @@ def do_post(h):
         result = process_upload(data, filename, page_offset=page_offset, use_locator=use_locator)
     except UnsupportedInput as exc:
         return send_json(h, 422, {"error": str(exc)})
+    except FatalApiError as exc:
+        # no credit / bad key / unknown model: tell the browser to stop sending the remaining pages
+        return send_json(h, 402, {"error": str(exc), "stop": True})
     except Exception:
         traceback.print_exc()
         return send_json(h, 500, {"error": "Unexpected server error while processing this page"})

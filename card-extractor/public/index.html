@@ -17,6 +17,7 @@
   .narrow { max-width:380px; margin:8vh auto 0; }
   label { display:block; font-weight:600; margin-bottom:6px; }
   input[type=password] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  input[type=text] { padding:6px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; width:150px; }
   button { font:inherit; padding:9px 16px; border-radius:8px; border:1px solid var(--brand); background:var(--brand); color:#fff; cursor:pointer; }
   button.secondary { background:#fff; color:var(--brand); }
   button.link { border:0; background:none; color:var(--muted); padding:4px 8px; }
@@ -82,6 +83,10 @@
         <label class="inline" title="Used only on pages where card borders cannot be found by image analysis (e.g. white cards packed edge to edge). Claude then sees a reduced copy of that page just to draw a box around each card, reads no text from it, and every card is still read from its own full-resolution crop. Untick to never send a whole page."><input type="checkbox" id="locator" checked> If card borders can't be found, let Claude locate the cards</label>
         <button id="cancel" class="secondary hidden">Stop</button>
       </div>
+      <div class="row" style="margin-top:10px">
+        <label class="inline" for="pages" title="Leave empty to process every page. To re-run only some pages (for example ones that failed), type them here, such as 7-8 or 1,3,5-6. Only these pages are sent, so you only pay for them.">Pages <input id="pages" type="text" placeholder="all pages, or 7-8" autocomplete="off"></label>
+        <label class="inline" title="Keep the results already in the table and add (or replace) just the pages you run now, instead of starting over."><input type="checkbox" id="append"> Add to the results below instead of starting over</label>
+      </div>
       <div id="progress-box" class="hidden" style="margin-top:16px">
         <progress id="bar" value="0" max="1"></progress>
         <div id="status" class="hint" aria-live="polite"></div>
@@ -104,6 +109,7 @@
         </div>
       </div>
       <p class="hint" id="export-msg" aria-live="polite"></p>
+      <p class="hint" id="usage" title="Tokens the Claude API processed for this run. Check the cost in the Anthropic Console under Usage."></p>
       <div id="banners"></div>
       <p class="hint">Highlighted rows need a human look. Click any cell to correct it before exporting. Click a card image to enlarge it.</p>
       <div class="tablewrap"><table id="table"><thead></thead><tbody></tbody></table></div>
@@ -114,6 +120,7 @@
 
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="outlook.js"></script>
+<script src="pages.js"></script>
 <script>
 "use strict";
 const COLS = [
@@ -127,6 +134,8 @@ const MAX_BODY = 4400000;            // Vercel rejects request bodies over ~4.5 
 const $ = (id) => document.getElementById(id);
 
 let selected = [], rows = [], pageInfo = [], running = false, abort = null, exported = true;
+const newUsage = () => ({ calls: 0, input_tokens: 0, output_tokens: 0 });
+let usage = newUsage();
 
 /* ---------- views ---------- */
 function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); $("logout").classList.add("hidden"); $("pw").focus(); }
@@ -180,12 +189,13 @@ function setFiles(files) {
 /* ---------- processing ---------- */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-async function planJobs(files) {
+async function planJobs(files, selection) {
   const jobs = [];
   for (const file of files) {
     if (isPdf(file)) {
       const src = await PDFLib.PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
-      for (let i = 0; i < src.getPageCount(); i++) jobs.push({ file, kind: "pdf", src, index: i, page: i + 1 });
+      for (let i = 0; i < src.getPageCount(); i++)
+        if (PageRange.includes(selection, i + 1)) jobs.push({ file, kind: "pdf", src, index: i, page: i + 1 });
     } else jobs.push({ file, kind: "image", page: 1 });
   }
   return jobs;
@@ -211,39 +221,60 @@ async function buildBody(job) {
 }
 
 function failRow(job, why) {
-  return { page: job.page, card: 0, source_file: `${job.file.name}::page${job.page}`, name:"", title:"", company:"", address:"", email:"",
+  return { file: job.file.name, page: job.page, card: 0, source_file: `${job.file.name}::page${job.page}`, name:"", title:"", company:"", address:"", email:"",
            mobile:"", phone:"", fax:"", website:"", qr:"", thumb:"", notes: `PAGE FAILED: ${why}` };
 }
 
+/* Result of one page: the server's data, { stop } (the Claude API cannot be used at all: no credit, bad key,
+   unknown model, so the remaining pages must not be sent) or { fatal } (only this page failed).
+   A failed page is NOT sent again automatically: after a timeout or server error the cards on it may already
+   have been billed, so an automatic retry could pay for the same page twice. Re-run it with the Pages box. */
 async function sendPage(job, body, signal) {
-  let lastErr = "unknown error";
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     if (signal.aborted) throw new DOMException("aborted", "AbortError");
     try {
       const { res, data, text } = await api("/api/extract", { method: "POST", signal, body: body.bytes,
         headers: { "Content-Type": body.type, "X-Filename": encodeURIComponent(job.file.name), "X-Page": String(job.page), "X-Locator": $("locator").checked ? "1" : "0" } });
       if (res.ok && data) return data;
+      if (data && data.stop) return { stop: data.error || "the Claude API cannot be used" };
       if (res.status === 401) { showLogin(); throw new Error("Your session expired. Log in again, then re-run."); }
       if (res.status === 413) return { fatal: `this page is ${(body.bytes.length/1048576).toFixed(1)} MB; the limit is about 4.5 MB per page. Rescan at 300 DPI or compress the PDF.` };
-      lastErr = (data && data.error) || `server returned ${res.status}${text ? ": " + text.slice(0, 120) : ""}`;
-      if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) return { fatal: lastErr };
+      if (res.status === 429 && attempt === 0) { await sleep(4000); continue; }      // rejected before any work was done
+      const why = (data && data.error) || `server returned ${res.status}${text ? ": " + text.slice(0, 120) : ""}`;
+      return { fatal: res.status >= 500 ? `${why} (not retried automatically, the cards on this page may already have been billed; run this page again with the Pages box)` : why };
     } catch (e) {
-      if (e.name === "AbortError") throw e;
-      if (/session expired/.test(e.message)) throw e;
-      lastErr = e.message || "network error";
+      if (e.name === "AbortError" || /session expired/.test(e.message)) throw e;
+      return { fatal: `${e.message || "network error"} (not retried automatically; run this page again with the Pages box)` };
     }
-    await sleep(1500 * (attempt + 1));
   }
-  return { fatal: lastErr };
+  return { fatal: "rate limited; try again in a minute" };
+}
+
+function sortRows() {
+  const order = new Map(selected.map((f, i) => [f.name, i]));
+  const o = (r) => order.get(r.file) ?? 0;
+  rows.sort((a, b) => o(a) - o(b) || a.page - b.page || a.card - b.card);
+  pageInfo.sort((a, b) => (order.get(a.file) ?? 0) - (order.get(b.file) ?? 0) || a.page - b.page);
 }
 
 $("go").addEventListener("click", async () => {
   if (running || !selected.length) return;
-  running = true; abort = new AbortController(); rows = []; pageInfo = []; exported = true;
+  const selection = PageRange.parse($("pages").value);
+  if (selection.error) { $("run-err").textContent = selection.error; return; }
+  const append = $("append").checked && rows.length > 0;        // keep what is already in the table
+  running = true; abort = new AbortController();
+  if (!append) { rows = []; pageInfo = []; usage = newUsage(); exported = true; }
   $("go").disabled = true; $("cancel").classList.remove("hidden"); $("run-err").textContent = "";
-  $("results-panel").classList.add("hidden"); $("progress-box").classList.remove("hidden");
+  if (!append) $("results-panel").classList.add("hidden");
+  $("progress-box").classList.remove("hidden");
+  let stopped = null;
   try {
-    const jobs = await planJobs(selected);
+    const jobs = await planJobs(selected, selection);
+    if (!jobs.length) throw new Error("No page matches the Pages box (does the PDF have that many pages?).");
+    if (append) jobs.forEach(j => {                              // a re-run page replaces its earlier rows
+      rows = rows.filter(r => !(r.file === j.file.name && r.page === j.page));
+      pageInfo = pageInfo.filter(p => !(p.file === j.file.name && p.page === j.page));
+    });
     $("bar").max = jobs.length; $("bar").value = 0;
     for (let n = 0; n < jobs.length; n++) {
       const job = jobs[n];
@@ -256,13 +287,27 @@ $("go").addEventListener("click", async () => {
           ? { fatal: `this page is ${(body.bytes.length/1048576).toFixed(1)} MB; the limit is about 4.5 MB per page. Rescan at 300 DPI or compress the PDF.` }
           : await sendPage(job, body, abort.signal);
       } catch (e) { if (e.name === "AbortError" || /session expired/.test(e.message)) throw e; result = { fatal: e.message }; }
-      if (result.fatal) { rows.push(failRow(job, result.fatal)); pageInfo.push({ page: job.page, file: job.file.name, cards_detected: 0, warnings: [`Page failed: ${result.fatal}`] }); }
-      else { rows.push(...result.rows); result.pages.forEach(p => pageInfo.push({ ...p, file: job.file.name })); }
+      const why = result.stop || result.fatal;
+      if (why) { rows.push(failRow(job, why)); pageInfo.push({ page: job.page, file: job.file.name, cards_detected: 0, warnings: [`Page failed: ${why}`] }); }
+      else {
+        rows.push(...result.rows.map(r => ({ ...r, file: job.file.name })));
+        result.pages.forEach(p => pageInfo.push({ ...p, file: job.file.name }));
+        if (result.usage) for (const k of Object.keys(usage)) usage[k] += result.usage[k] || 0;
+      }
       $("bar").value = n + 1;
       exported = false;                      // new unsaved results exist
-      render();
+      sortRows(); render();
+      if (result.stop) { stopped = { reason: result.stop, left: jobs.slice(n) }; break; }   // do not send more pages
     }
-    $("status").textContent = "Done.";
+    if (stopped) {
+      const left = stopped.left, pdfLeft = left.filter(j => j.kind === "pdf");
+      const oneFile = pdfLeft.length === left.length && new Set(left.map(j => j.file.name)).size === 1;
+      if (oneFile) { $("pages").value = PageRange.compress(left.map(j => j.page)); $("append").checked = true; }
+      $("status").textContent = "Stopped.";
+      $("run-err").textContent = `Stopped at page ${left[0].page}: ${stopped.reason}. ${left.length} page${left.length === 1 ? " was" : "s were"} not processed.` +
+        (oneFile ? ` Fix this, then press "Extract cards" again: the Pages box is filled in with ${$("pages").value} and your results so far are kept.` : "");
+    } else $("status").textContent = "Done.";
+    if (!rows.some(r => r.card > 0)) exported = true;            // only failure rows: nothing worth a "not exported" warning
   } catch (e) {
     $("run-err").textContent = e.name === "AbortError" ? "Stopped. Results so far are shown below." : e.message;
     render();
@@ -282,6 +327,7 @@ function render() {
   $("results-panel").classList.remove("hidden");
   const cards = rows.filter(r => r.card > 0).length;
   const flagged = rows.filter(r => r.notes).length;
+  $("usage").textContent = usage.calls ? `Claude API use so far: ${usage.calls} calls, ${usage.input_tokens.toLocaleString()} input + ${usage.output_tokens.toLocaleString()} output tokens (see Usage in the Anthropic Console for the cost).` : "";
   $("summary-title").textContent = `${cards} card${cards === 1 ? "" : "s"} from ${pageInfo.length} page${pageInfo.length === 1 ? "" : "s"} · ${flagged} row${flagged === 1 ? " needs" : "s need"} review`;
   const pl = $("pages-list"); pl.textContent = "";
   pageInfo.forEach(p => {
@@ -399,7 +445,8 @@ $("export-outlook").addEventListener("click", () => {
 });
 
 function resetAll() {
-  rows = []; pageInfo = []; selected = []; exported = true;
+  rows = []; pageInfo = []; selected = []; exported = true; usage = newUsage();
+  $("pages").value = ""; $("append").checked = false;
   $("results-panel").classList.add("hidden"); $("progress-box").classList.add("hidden");
   $("files-list").textContent = ""; $("go").disabled = true; $("run-err").textContent = "";
 }

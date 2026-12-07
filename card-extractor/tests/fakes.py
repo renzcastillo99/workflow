@@ -34,3 +34,19 @@ class FakeClient:
         if isinstance(item, Exception):
             raise item
         return reply(item) if isinstance(item, str) else item
+
+
+try:                                    # the SDK uses httpx (older) or httpx2 (newer) for its responses
+    import httpx2 as _httpx
+except ImportError:                     # pragma: no cover
+    import httpx as _httpx
+
+CREDIT_MESSAGE = ("Your credit balance is too low to access the Anthropic API. "
+                  "Please go to Plans & Billing to upgrade or purchase credits.")
+
+
+def api_error(cls, status, message):
+    """A real SDK exception, e.g. api_error(anthropic.BadRequestError, 400, CREDIT_MESSAGE)."""
+    resp = _httpx.Response(status, request=_httpx.Request("POST", "https://api.anthropic.com/v1/messages"),
+                           json={"type": "error", "error": {"type": "invalid_request_error", "message": message}})
+    return cls(message, response=resp, body=resp.json())

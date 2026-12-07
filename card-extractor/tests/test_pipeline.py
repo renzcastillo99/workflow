@@ -1,7 +1,10 @@
 import json
 
-from cardlib import pipeline
-from fakes import FakeClient, good_json
+import anthropic
+import pytest
+
+from cardlib import claude, pipeline
+from fakes import CREDIT_MESSAGE, FakeClient, api_error, good_json
 from make_sample import PEOPLE, make_page, page_to_pdf_bytes
 
 
@@ -76,3 +79,23 @@ def test_multi_page_pdf_numbers_pages_and_standalone_image_works():
     ok, png = cv2.imencode(".png", card)
     out = pipeline.process_upload(png.tobytes(), "card.png", client=FakeClient([good_json()]))
     assert len(out["rows"]) == 1 and out["rows"][0]["qr"].startswith("https://example.com/card/")
+
+
+def test_credit_error_stops_the_page_after_one_call_instead_of_failing_every_card():
+    page, _ = make_page(bg="gray")
+    client = FakeClient([api_error(anthropic.BadRequestError, 400, CREDIT_MESSAGE)])
+    with pytest.raises(claude.FatalApiError, match="credit balance"):
+        pipeline.process_upload(page_to_pdf_bytes(page), "scan.pdf", client=client, workers=1)
+    assert len(client.calls) == 1               # the other 7 cards were never sent
+
+
+def test_usage_and_tidy_are_reported_in_the_result():
+    page, _ = make_page(bg="gray", rows=1)
+    reply_json = good_json(company="Far Eastern\nElectronic Toll Collection Co., Ltd.", mobile="",
+                           phone="+632 8866 7653 | +63 920 9238247", address="Add: 5 Rizal St\nMakati")
+    out = pipeline.process_upload(page_to_pdf_bytes(page), "scan.pdf", client=FakeClient([reply_json]), workers=2)
+    assert out["usage"]["calls"] == len(out["rows"]) == 2
+    row = out["rows"][0]
+    assert row["company"] == "Far Eastern Electronic Toll Collection Co., Ltd."
+    assert row["phone"] == "+632 8866 7653" and row["mobile"] == "+63 920 9238247"
+    assert row["address"] == "5 Rizal St\nMakati" and "CHECK" not in row["notes"]

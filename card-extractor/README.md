@@ -26,8 +26,27 @@ Export .xlsx / CSV (built in the browser)         4. retry x3, never drop a card
   process gets `PAGE FAILED: <reason>`.
 * Validation adds `CHECK: ...` notes: email without `@`, phone/fax containing letters, too few/many
   digits, unreadable `?` characters, malformed websites, rows with no name/company.
+* After reading, values are tidied deterministically (nothing is invented or dropped): a company or title
+  that wrapped over two lines is joined, an `Add:` / `Address:` label is removed from the address, and a
+  Philippine or Taiwanese mobile number (`+63 9xx`, `09xx`, `+886 9xx`) that was printed as a phone is
+  filed under Mobile.
 * The page header lists **cards detected per page**, with warnings when content on a page was not
   matched to a card (a card may have been missed or merged). Compare it with your physical stack.
+
+## Credit, cost and re-running pages
+
+* **No credit / bad key / unknown model stops the run at once.** The page says so (with where to fix it),
+  no further pages are sent, and your results so far stay in the table. A page that merely fails
+  (timeout, server error) is shown as `PAGE FAILED` and the run carries on.
+* **Failed pages are not re-sent automatically.** After a timeout the cards on a page may already have
+  been billed, so an automatic retry could pay twice. Run them again yourself.
+* **Re-run only some pages:** type them in the **Pages** box (`7-8`, `1,3,5-6`, `4-`; empty = all) and tick
+  **Add to the results below** to keep the table and replace/add just those pages. After a stop the box is
+  filled in with the pages that were not processed and the tick is set, so after fixing the cause you only
+  press **Extract cards** again.
+* A line under the table shows the **Claude API calls and tokens** used so far. The cost itself is in the
+  Anthropic Console under *Usage*.
+* Card reading defaults to Sonnet at low effort to keep the cost per card low (see the variables below).
 
 ## When cards touch: the AI card locator (fallback)
 
@@ -163,6 +182,7 @@ Python 3.12 is what the project is tested with and what Vercel uses; newer versi
 
 ```bash
 node tests/outlook.test.cjs               # Outlook export (name splitting, column mapping)
+node tests/pages.test.cjs                 # the "Pages" box (7-8, 1,3,5-6, 4-)
 pytest tests                              # unit + pipeline tests (scripted fake model, synthetic scans)
 PYTHON=$(which python) tests/e2e/run.sh   # real server + real browser against a fake Anthropic API
 ```

@@ -102,6 +102,72 @@ const OUT = process.env.OUT;
   await page.click("#reset");
   await page.waitForSelector("#results-panel.hidden", { state: "attached" });
 
+  // --- the Claude account runs out of credit part-way: stop at once, keep results, resume with only the rest ---
+  const FLAG = OUT + "/credit_flag";
+  const requests = () => fs.readFileSync(OUT + "/api_requests.jsonl", "utf8").trim().split("\n").filter(Boolean).length;
+  {
+    await page.setInputFiles("#file", PDF);
+    let extractCalls = 0;
+    await page.route("**/api/extract", (route) => {            // page 1 goes through for real, page 2 gets "no credit"
+      extractCalls++;
+      if (extractCalls === 1) return route.continue();
+      return route.fulfill({ status: 402, contentType: "application/json",
+        body: JSON.stringify({ error: "Anthropic credit balance is too low (simulated)", stop: true }) });
+    });
+    await page.click("#go");
+    await page.waitForFunction(() => /credit balance/i.test(document.getElementById("run-err").textContent), null, { timeout: 60000 });
+    await page.waitForFunction(() => !document.getElementById("go").disabled);
+    assert.strictEqual(extractCalls, 2, "no page is sent after the stop");
+    assert.strictEqual(await page.locator("#table tbody tr").count(), 9, "8 cards of page 1 + 1 failed row for page 2");
+    assert.match(await page.textContent("#run-err"), /Stopped at page 2.*1 page was not processed/);
+    assert.strictEqual(await page.inputValue("#pages"), "2", "Pages box is filled with the unprocessed pages");
+    assert(await page.isChecked("#append"), "results are kept when resuming");
+    assert.match(await page.textContent("#usage"), /Claude API use so far: \d+ calls/);
+    await page.unroute("**/api/extract");
+
+    const before = requests();
+    await page.click("#go");                                      // resumes with page 2 only
+    await page.waitForFunction(() => document.getElementById("status").textContent === "Done.", null, { timeout: 120000 });
+    assert.strictEqual(requests() - before >= 6, true, "the 6 cards of page 2 were read");
+    assert.strictEqual(await page.locator("#table tbody tr").count(), 14, "page 1 kept, page 2 added, no duplicates");
+    assert.strictEqual(await page.locator("#table tbody tr").filter({ hasText: "PAGE FAILED" }).count(), 0);
+    const pagesAfter = await page.textContent("#pages-list");
+    assert.match(pagesAfter, /Page 1: 8 cards detected/); assert.match(pagesAfter, /Page 2: 6 cards detected/);
+    assert.match(await page.locator("#table tbody tr").nth(13).locator("td").nth(2).textContent(), /page2 \[row3-col2\]$/);
+
+    // the real server path: Anthropic itself refuses with the credit-balance 400
+    page.once("dialog", (d) => d.accept());
+    await page.click("#reset");
+    fs.writeFileSync(FLAG, "1");
+    const base = requests();
+    await page.setInputFiles("#file", PDF);
+    await page.click("#go");
+    await page.waitForFunction(() => /credit balance/i.test(document.getElementById("run-err").textContent), null, { timeout: 60000 });
+    await page.waitForFunction(() => !document.getElementById("go").disabled);
+    const used = requests() - base;
+    assert(used >= 1 && used <= 8, "only the first page was attempted, and no card was retried: " + used + " requests");
+    assert.match(await page.textContent("#run-err"), /Stopped at page 1.*2 pages were not processed/);
+    assert.strictEqual(await page.inputValue("#pages"), "1-2");
+    assert.match(await page.textContent("#run-err"), /console\.anthropic\.com/);
+    fs.unlinkSync(FLAG);
+    await page.click("#go");                                      // credit is back: both pages, nothing lost
+    await page.waitForFunction(() => document.getElementById("status").textContent === "Done.", null, { timeout: 120000 });
+    assert.strictEqual(await page.locator("#table tbody tr").count(), 14);
+    assert.strictEqual(await page.locator("#table tbody tr").filter({ hasText: "PAGE FAILED" }).count(), 0);
+    // an invalid Pages entry is refused before anything is sent
+    page.once("dialog", (d) => d.accept());
+    await page.click("#reset");
+    await page.setInputFiles("#file", PDF);
+    await page.fill("#pages", "abc");
+    const n0 = requests();
+    await page.click("#go");
+    assert.match(await page.textContent("#run-err"), /not a page number/);
+    await page.fill("#pages", "9");
+    await page.click("#go");
+    await page.waitForFunction(() => /No page matches/.test(document.getElementById("run-err").textContent));
+    assert.strictEqual(requests(), n0, "nothing was sent");
+  }
+
   // --- logout ---
   await page.click("#logout");
   await page.waitForSelector("#login:not(.hidden)");

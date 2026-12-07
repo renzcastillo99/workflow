@@ -7,8 +7,10 @@ import cv2
 import numpy as np
 import pytest
 
-from cardlib import detect, locate, pipeline
-from fakes import FakeClient, good_json
+import anthropic
+
+from cardlib import claude, detect, locate, pipeline
+from fakes import CREDIT_MESSAGE, FakeClient, api_error, good_json
 from make_sample import CARD_H, CARD_W, PAGE_W, make_page, page_to_pdf_bytes
 
 
@@ -143,3 +145,11 @@ def test_box_parsing_and_cleaning():
     with pytest.raises(locate.ExtractionError):
         locate.parse_boxes('{"cards": "none"}', 100, 100)
     assert locate.parse_boxes('{"cards": []}', 100, 100) == []
+
+
+def test_credit_error_in_the_locator_stops_the_run_and_keeps_request_options(locator_on, opencv_blind):
+    page, _ = make_page(bg="white")
+    client = FakeClient([api_error(anthropic.BadRequestError, 400, CREDIT_MESSAGE)])
+    with pytest.raises(claude.FatalApiError, match="credit balance"):
+        pipeline.process_upload(page_to_pdf_bytes(page), "scan.pdf", client=client, use_locator=True)
+    assert len(client.calls) == 1 and locate._params_mode == "full"      # no card was sent, options untouched

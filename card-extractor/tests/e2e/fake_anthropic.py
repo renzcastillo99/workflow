@@ -1,15 +1,18 @@
 """A tiny stand-in for the Anthropic Messages API so the whole app can be exercised end to end
 (real SDK, real server code, real browser) without a live key.
 
-    python fake_anthropic.py 8788 /path/to/requests.jsonl
+    python fake_anthropic.py 8788 /path/to/requests.jsonl [/path/to/credit_flag]
 
 Behaviour: replies with a different valid card per call; every 7th call first returns broken JSON
 (to exercise the retry path); call #3 returns a card with a malformed email and a model note
 (to exercise validation and note merging). Logs a summary of each request it receives.
+While the optional flag file exists, every request is refused with Anthropic's real "credit balance is
+too low" 400, to exercise the stop-the-run path.
 """
 import base64
 import itertools
 import json
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -21,6 +24,9 @@ PEOPLE = [
 ]
 counter = itertools.count(1)
 LOG = sys.argv[2] if len(sys.argv) > 2 else None
+CREDIT_FLAG = sys.argv[3] if len(sys.argv) > 3 else None
+CREDIT_MESSAGE = ("Your credit balance is too low to access the Anthropic API. "
+                  "Please go to Plans & Billing to upgrade or purchase credits.")
 
 
 class H(BaseHTTPRequestHandler):
@@ -35,7 +41,17 @@ class H(BaseHTTPRequestHandler):
                                      "media_type": img["media_type"], "image_bytes": len(raw),
                                      "png_magic": raw[:4].hex(), "has_output_config": "output_config" in body,
                                      "n_images": sum(1 for b in body["messages"][0]["content"] if b["type"] == "image"),
-                                     "api_key": self.headers.get("x-api-key")}) + "\n")
+                                     "api_key": self.headers.get("x-api-key"),
+                                     "refused": bool(CREDIT_FLAG and os.path.exists(CREDIT_FLAG))}) + "\n")
+        if CREDIT_FLAG and os.path.exists(CREDIT_FLAG):
+            out = json.dumps({"type": "error", "error": {"type": "invalid_request_error",
+                                                          "message": CREDIT_MESSAGE}}).encode()
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+            return
         name, title, company, phone, email = PEOPLE[n % len(PEOPLE)]
         notes = ""
         if n == 3:
