@@ -69,6 +69,12 @@ RULES
      (D.L. / DL) and trunk lines (T.L. / TL) are phone numbers too: include them. A number with
      no label at all goes here, and you add a note saying it was unlabelled.
    - fax: a number labelled fax / F / 传真 or similar.
+   Many cards mark numbers only with small ICONS instead of words: a telephone icon means phone,
+   a fax-machine or printer icon means fax, a mobile-handset icon means mobile. Put each such
+   number in the field its icon says (never leave it out of its field or only in "notes") and add
+   a short note such as "fax: assigned by printer icon, no text label".
+   If the card prints numbers for several offices, put ALL numbers of each type in that field in
+   print order separated by " | " (the address field holds only the first office's address).
    - website: web address(es) exactly as printed.
    If one field holds several values (two emails, two mobile numbers), include all of them in
    print order separated by " | ".
