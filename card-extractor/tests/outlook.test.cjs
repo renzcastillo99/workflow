@@ -66,4 +66,11 @@ assert.strictEqual(O.flattenAddress("HEAD OFFICE:\nENZO Building\r\n\n399 Sen. G
 assert.strictEqual(O.flattenAddress("Line one\nLine two"), "Line one, Line two");
 assert.strictEqual(O.flattenAddress(""), ""); assert.strictEqual(O.flattenAddress(undefined), "");
 assert.strictEqual(O.toOutlookRecord({ ...base, address: "Ayala Plaza,\nAyala Avenue" })["Business Street"], "Ayala Plaza, Ayala Avenue");
+// a credential after a full name is a suffix, not a given name
+const nm = (n) => { const o = O.parseName(n); return [o.first, o.last, o.suffix]; };
+assert.deepStrictEqual(nm("KIMBERLY CHONG, GreenRE AP"), ["KIMBERLY", "CHONG", "GreenRE AP"]);
+assert.deepStrictEqual(nm("John Smith, CPA"), ["John", "Smith", "CPA"]);
+assert.deepStrictEqual(nm("Rizal, Jose"), ["Jose", "Rizal", ""]);           // real "Last, First" still works
+assert.deepStrictEqual(nm("dela Cruz, Juan"), ["Juan", "dela Cruz", ""]);
+assert.deepStrictEqual(nm("Smith Jr., John"), ["John", "Smith Jr.", ""]);
 console.log("outlook unit tests passed");

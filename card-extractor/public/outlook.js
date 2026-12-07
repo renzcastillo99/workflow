@@ -54,7 +54,20 @@
     }
 
     let tokens;
-    const commaParts = name.split(",").map((s) => s.trim()).filter(Boolean);
+    let commaParts = name.split(",").map((s) => s.trim()).filter(Boolean);
+    let credential = "";
+    if (commaParts.length >= 2) {
+      // "Last, First" only when what precedes the comma is a single surname ("Rizal", "dela Cruz").
+      // After a full name ("John Smith, CPA", "KIMBERLY CHONG, GreenRE AP") the tail is a credential.
+      const before = commaParts[0].split(" ");
+      while (before.length > 1 && isSuffix(before[before.length - 1])) before.pop();
+      const surnameLike = before.length === 1 || before.slice(0, -1).every((t) => PARTICLES.has(t.toLowerCase()));
+      if (!surnameLike) {
+        credential = commaParts.slice(1).join(", ");
+        name = commaParts[0];
+        commaParts = [name];
+      }
+    }
     if (commaParts.length >= 2 && !commaParts[1].split(" ").every(isSuffix)) {
       // "Last, First [, Suffix]"
       const lastPart = commaParts[0];
@@ -72,7 +85,7 @@
     while (tokens.length > 1 && isPrefix(tokens[0]) && !out.title) out.title = tokens.shift();
     const suffixes = [];
     while (tokens.length > 1 && isSuffix(tokens[tokens.length - 1])) suffixes.unshift(tokens.pop());
-    out.suffix = suffixes.join(" ");
+    out.suffix = suffixes.concat(credential ? [credential] : []).join(" ");
 
     if (tokens.length === 1) { out.first = tokens[0]; return out; }
     let cut = tokens.length - 1;                          // last token is the surname...
