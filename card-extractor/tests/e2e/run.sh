@@ -5,6 +5,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."
 PY="${PYTHON:-python3}"; OUT="${OUT:-$(mktemp -d)}"
 export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+node "$ROOT/tests/outlook.test.cjs"
 "$PY" "$HERE/make_pdf.py" "$OUT/scan.pdf"
 "$PY" "$HERE/fake_anthropic.py" 8788 "$OUT/api_requests.jsonl" & FAKE=$!
 APP_PASSWORD=secret ANTHROPIC_API_KEY=test-key ANTHROPIC_BASE_URL=http://127.0.0.1:8788 PORT=3111 \

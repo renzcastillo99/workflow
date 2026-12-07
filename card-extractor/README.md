@@ -44,6 +44,30 @@ names and order), plus **`QR Code / Link` as column L** (at the end so A-K stay 
 **Export CSV** has the same columns (UTF-8 with BOM). Tick *wrap phone numbers for Excel* only if you
 will double-click the CSV open in Excel; leave it off for importing into Outlook or other tools.
 
+### Export for Outlook (.csv)
+
+One contact per row, using **Outlook's own column names** so the import wizard maps fields by itself:
+
+`First Name, Last Name, Title, Suffix, Company, Job Title, E-mail Address, E-mail 2 Address,
+E-mail 3 Address, Business Phone, Business Phone 2, Mobile Phone, Other Phone, Business Fax, Web Page,
+Business Street, Notes, Categories`
+
+* **Name** is split into first/last (also `Last, First`, titles like `Dr.`/`Engr.`, suffixes like `Jr.`,
+  and particles like `de la Cruz`). This is a heuristic: **fix any wrong split in the table before exporting**.
+  Chinese/Japanese/Korean names are kept whole in Last Name.
+* Phones: `Phone` -> Business Phone (1st, 2nd), `Mobile` -> Mobile Phone (1st) and Other Phone (2nd; Outlook
+  has no second mobile), `Fax` -> Business Fax. Anything that does not fit goes to **Notes**, never dropped.
+* The whole address goes into Business Street (Outlook's street box accepts free text).
+* **An email without `@` is not put in the email field** (it would become a live but wrong address). It is
+  written to Notes as `Unverified email (no @, check card): ...`.
+* `CHECK:` / `EXTRACTION FAILED` flags are not copied into Outlook. Rows with no contact details (failed
+  or blank cards) are skipped, and the page tells you how many. Notes carry `QR code:` and `Source:`.
+* Every contact gets the category **Business Cards**, so you can find or delete the whole batch at once.
+
+In Outlook: *File > Open & Export > Import/Export > Import from another program or file > Comma Separated
+Values > Contacts*, and choose the downloaded file. Try a file with 2-3 contacts first. Importing a
+second time creates duplicates, so use the Business Cards category to clean up if needed.
+
 The workbook is generated in the browser from the data already returned (no extra server call).
 The card image and page/card numbers are shown in the table for checking, but are not exported.
 
@@ -82,6 +106,8 @@ The card image and page/card numbers are shown in the table for checking, but ar
 
 ## Run locally
 
+macOS / Linux (bash):
+
 ```bash
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
@@ -89,9 +115,26 @@ printf 'APP_PASSWORD=choose-one\nANTHROPIC_API_KEY=sk-ant-...\n' > .env.local
 python dev.py            # http://localhost:3000
 ```
 
+Windows (PowerShell). Run each line separately and make sure you are **inside the `card-extractor` folder**
+(commands fail with "file not found" otherwise):
+
+```powershell
+git clone -b claude/affectionate-fermi-uyzmit https://github.com/renzcastillo99/workflow
+cd workflow\card-extractor
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+Set-Content .env.local "APP_PASSWORD=choose-one`nANTHROPIC_API_KEY=sk-ant-..."
+python dev.py            # then open http://localhost:3000
+```
+
+If PowerShell refuses to run `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+Python 3.12 is what the project is tested with and what Vercel uses; newer versions usually work too.
+
 ## Tests
 
 ```bash
+node tests/outlook.test.cjs               # Outlook export (name splitting, column mapping)
 pytest tests                              # unit + pipeline tests (scripted fake model, synthetic scans)
 PYTHON=$(which python) tests/e2e/run.sh   # real server + real browser against a fake Anthropic API
 ```

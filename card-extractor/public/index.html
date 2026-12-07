@@ -98,9 +98,11 @@
           <label class="inline" title="Only for CSV: wraps phone numbers as =&quot;...&quot; so Excel keeps leading zeros and + signs. Leave off for Outlook or other imports."><input type="checkbox" id="protect"> CSV: wrap phone numbers for Excel</label>
           <button id="export-csv" class="secondary">Export CSV</button>
           <button id="export-xlsx">Export Excel (.xlsx)</button>
+          <button id="export-outlook" title="One contact per row, using Outlook's own column names so the import wizard maps every field">Export for Outlook (.csv)</button>
           <button id="reset" class="secondary">Start over</button>
         </div>
       </div>
+      <p class="hint" id="export-msg" aria-live="polite"></p>
       <div id="banners"></div>
       <p class="hint">Highlighted rows need a human look. Click any cell to correct it before exporting. Click a card image to enlarge it.</p>
       <div class="tablewrap"><table id="table"><thead></thead><tbody></tbody></table></div>
@@ -110,6 +112,7 @@
 <dialog id="lightbox"><img id="lightbox-img" alt="Cropped business card"></dialog>
 
 <script src="vendor/pdf-lib.min.js"></script>
+<script src="outlook.js"></script>
 <script>
 "use strict";
 const COLS = [
@@ -385,6 +388,14 @@ function buildXlsx() {
   return zipStore(files, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 }
 $("export-xlsx").addEventListener("click", () => download(buildXlsx(), `business_cards_${stamp()}.xlsx`));
+
+$("export-outlook").addEventListener("click", () => {
+  const { csv, exported, skipped } = OutlookExport.buildCsv(rows);
+  if (!exported) { $("export-msg").textContent = "Nothing to export: no row has contact details."; return; }
+  download(new Blob([csv], { type: "text/csv;charset=utf-8" }), `outlook_contacts_${stamp()}.csv`);
+  $("export-msg").textContent = `Outlook file: ${exported} contact${exported === 1 ? "" : "s"} written` +
+    (skipped ? `; ${skipped} row${skipped === 1 ? "" : "s"} skipped because they have no contact details (failed or blank cards).` : ".");
+});
 
 function resetAll() {
   rows = []; pageInfo = []; selected = []; exported = true;

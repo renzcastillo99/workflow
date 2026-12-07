@@ -78,6 +78,22 @@ const OUT = process.env.OUT;
   await dw.saveAs(OUT + "/export_wrapped.csv");
   assert(fs.readFileSync(OUT + "/export_wrapped.csv", "utf8").includes('"=""+63 917 123 4567"""'), "wrapped phones when ticked");
 
+  // --- Outlook export: Outlook's own column names, edits carried over, nothing lost ---
+  const [dox] = await Promise.all([page.waitForEvent("download"), page.click("#export-outlook")]);
+  assert.match(dox.suggestedFilename(), /^outlook_contacts_\d{4}-\d{2}-\d{2}\.csv$/);
+  await dox.saveAs(OUT + "/outlook.csv");
+  const oraw = fs.readFileSync(OUT + "/outlook.csv");
+  assert.strictEqual(oraw.slice(0, 3).toString("hex"), "efbbbf", "Outlook CSV starts with a UTF-8 BOM");
+  const otext = oraw.toString("utf8").replace(/^\uFEFF/, "");
+  const olines = otext.trim().split("\r\n");
+  assert.strictEqual(olines[0], "First Name,Last Name,Title,Suffix,Company,Job Title,E-mail Address,E-mail 2 Address,E-mail 3 Address,Business Phone,Business Phone 2,Mobile Phone,Other Phone,Business Fax,Web Page,Business Street,Notes,Categories");
+  assert(otext.includes("EDITED") && otext.includes("王小明") && otext.includes("星辰科技有限公司"), "edits + non-Latin text in Outlook file");
+  assert(otext.includes("Business Cards") && otext.includes("Source: "), "category + provenance present");
+  assert(!otext.includes("CHECK:"), "review flags are not exported as contact notes");
+  assert(olines.length > 1, "at least one contact row");
+  const msg = await page.textContent("#export-msg");
+  assert(/Outlook file: \d+ contact/.test(msg), "export message shown: " + msg);
+
   // --- lightbox, start over ---
   await page.locator("#table tbody img").first().click();
   await page.waitForSelector("#lightbox[open]");
