@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Business Card Extractor</title>
+<style>
+  :root { --ink:#1b2430; --muted:#5d6b7c; --line:#dde3ea; --bg:#f5f7fa; --card:#fff; --brand:#1e5aa0;
+          --warn-bg:#fff6e0; --warn:#9a6700; --bad-bg:#fdeaea; --bad:#b3261e; --ok:#1a7f4b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:17px; }
+  main { max-width:1500px; margin:0 auto; padding:24px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:24px; margin-bottom:20px; }
+  .narrow { max-width:380px; margin:8vh auto 0; }
+  label { display:block; font-weight:600; margin-bottom:6px; }
+  input[type=password] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  button { font:inherit; padding:9px 16px; border-radius:8px; border:1px solid var(--brand); background:var(--brand); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--brand); }
+  button.link { border:0; background:none; color:var(--muted); padding:4px 8px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .drop { border:2px dashed #b8c4d2; border-radius:10px; padding:34px; text-align:center; color:var(--muted); background:#fbfcfd; }
+  .drop.over { border-color:var(--brand); background:#eef4fb; }
+  .drop strong { color:var(--ink); }
+  .err { color:var(--bad); margin:10px 0 0; min-height:1.2em; }
+  .hint { color:var(--muted); font-size:13px; }
+  progress { width:100%; height:12px; }
+  #files-list { margin:12px 0 0; padding:0; list-style:none; color:var(--muted); font-size:14px; }
+  .banner { border-radius:8px; padding:10px 14px; margin:0 0 10px; background:var(--warn-bg); color:var(--warn); border:1px solid #f0dca8; }
+  .banner.bad { background:var(--bad-bg); color:var(--bad); border-color:#f3c3c0; }
+  .summary { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap; margin-bottom:14px; }
+  .summary h2 { margin:0 0 4px; font-size:17px; }
+  .pages { margin:0; padding:0; list-style:none; font-size:13px; color:var(--muted); }
+  .pages .w { color:var(--warn); }
+  .tablewrap { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:8px; }
+  table { border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; font-size:13.5px; }
+  th { position:sticky; top:0; background:#eef2f7; text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); z-index:1; white-space:nowrap; }
+  td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; min-width:90px; max-width:340px; white-space:pre-wrap; word-break:break-word; }
+  td[contenteditable]:focus { outline:2px solid var(--brand); background:#fff; }
+  td.idx { min-width:60px; color:var(--muted); white-space:nowrap; }
+  td.thumb { min-width:130px; }
+  td.thumb img { width:120px; border:1px solid var(--line); border-radius:4px; cursor:zoom-in; display:block; }
+  td.notes { min-width:240px; }
+  tr.flag td { background:var(--warn-bg); }
+  tr.fail td { background:var(--bad-bg); }
+  dialog { border:0; border-radius:10px; padding:10px; max-width:92vw; }
+  dialog img { max-width:100%; display:block; }
+  dialog::backdrop { background:rgba(0,0,0,.55); }
+  .hidden { display:none !important; }
+  label.inline { display:inline-flex; gap:6px; align-items:center; font-weight:400; margin:0; font-size:13.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Business Card Extractor</h1>
+  <button id="logout" class="link hidden">Log out</button>
+</header>
+<main>
+
+  <section id="login" class="panel narrow hidden">
+    <form id="login-form">
+      <label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required autofocus>
+      <p class="err" id="login-err" role="alert"></p>
+      <button type="submit" id="login-btn">Log in</button>
+    </form>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="panel" id="upload-panel">
+      <div class="drop" id="drop">
+        <p><strong>Drop a scanned PDF here</strong> or <button type="button" class="secondary" id="pick">choose files</button></p>
+        <p class="hint">PDF (any number of pages) or JPG / PNG / WebP photos of cards. Nothing is stored after you leave this page.</p>
+        <input id="file" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp" multiple hidden>
+      </div>
+      <ul id="files-list"></ul>
+      <div class="row" style="margin-top:14px">
+        <button id="go" disabled>Extract cards</button>
+        <button id="cancel" class="secondary hidden">Stop</button>
+      </div>
+      <div id="progress-box" class="hidden" style="margin-top:16px">
+        <progress id="bar" value="0" max="1"></progress>
+        <div id="status" class="hint" aria-live="polite"></div>
+      </div>
+      <p class="err" id="run-err" role="alert"></p>
+    </div>
+
+    <div class="panel hidden" id="results-panel">
+      <div class="summary">
+        <div>
+          <h2 id="summary-title"></h2>
+          <ul class="pages" id="pages-list"></ul>
+        </div>
+        <div class="row">
+          <label class="inline" title="Adds a wrapper so Excel keeps leading zeros and + signs in phone numbers"><input type="checkbox" id="protect" checked> Keep phone numbers intact in Excel</label>
+          <button id="export">Export CSV</button>
+          <button id="reset" class="secondary">Start over</button>
+        </div>
+      </div>
+      <div id="banners"></div>
+      <p class="hint">Highlighted rows need a human look. Click any cell to correct it before exporting. Click a card image to enlarge it.</p>
+      <div class="tablewrap"><table id="table"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+</main>
+<dialog id="lightbox"><img id="lightbox-img" alt="Cropped business card"></dialog>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script>
+"use strict";
+const COLS = [
+  ["source_file","Source File"],["name","Name"],["title","Title"],["company","Company"],["address","Address"],
+  ["email","Email"],["mobile","Mobile"],["phone","Phone"],["fax","Fax"],["website","Website"],
+  ["qr","QR Code / Link"],["notes","Notes"]
+];
+const PHONE_KEYS = new Set(["mobile","phone","fax"]);
+const MAX_BODY = 4400000;            // Vercel rejects request bodies over ~4.5 MB
+const $ = (id) => document.getElementById(id);
+
+let selected = [], rows = [], pageInfo = [], running = false, abort = null, exported = true;
+
+/* ---------- views ---------- */
+function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); $("logout").classList.add("hidden"); $("pw").focus(); }
+function showApp() { $("login").classList.add("hidden"); $("app").classList.remove("hidden"); $("logout").classList.remove("hidden"); }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { credentials: "same-origin", ...opts });
+  let data = null; const text = await res.text();
+  try { data = JSON.parse(text); } catch (_) { /* non-JSON (e.g. platform error page) */ }
+  return { res, data, text };
+}
+
+async function boot() {
+  try { const { data } = await api("/api/auth"); data && data.authenticated ? showApp() : showLogin(); }
+  catch (_) { showLogin(); }
+}
+
+$("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("login-err").textContent = ""; $("login-btn").disabled = true;
+  try {
+    const { res, data } = await api("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
+    if (res.ok) { $("pw").value = ""; showApp(); }
+    else $("login-err").textContent = (data && data.error) || "Login failed";
+  } catch (_) { $("login-err").textContent = "Could not reach the server"; }
+  $("login-btn").disabled = false;
+});
+$("logout").addEventListener("click", async () => {
+  if (rows.length && !exported && !confirm("You have results that were not exported. Log out anyway?")) return;
+  await api("/api/auth", { method: "DELETE" }); resetAll(); showLogin();
+});
+
+/* ---------- file selection ---------- */
+const drop = $("drop"), fileInput = $("file");
+$("pick").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => { setFiles([...fileInput.files]); fileInput.value = ""; });
+["dragenter","dragover"].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => setFiles([...e.dataTransfer.files]));
+
+function isPdf(f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name); }
+function isImage(f) { return /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name); }
+function setFiles(files) {
+  const ok = files.filter(f => isPdf(f) || isImage(f));
+  $("run-err").textContent = ok.length < files.length ? "Some files were skipped (only PDF, JPG, PNG, WebP are supported)." : "";
+  selected = ok;
+  const ul = $("files-list"); ul.textContent = "";
+  ok.forEach(f => { const li = document.createElement("li"); li.textContent = `${f.name} (${(f.size/1048576).toFixed(1)} MB)`; ul.appendChild(li); });
+  $("go").disabled = !ok.length || running;
+}
+
+/* ---------- processing ---------- */
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function planJobs(files) {
+  const jobs = [];
+  for (const file of files) {
+    if (isPdf(file)) {
+      const src = await PDFLib.PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
+      for (let i = 0; i < src.getPageCount(); i++) jobs.push({ file, kind: "pdf", src, index: i, page: i + 1 });
+    } else jobs.push({ file, kind: "image", page: 1 });
+  }
+  return jobs;
+}
+
+async function buildBody(job) {
+  if (job.kind === "pdf") {
+    const one = await PDFLib.PDFDocument.create();
+    const [page] = await one.copyPages(job.src, [job.index]);
+    one.addPage(page);
+    return { bytes: await one.save({ useObjectStreams: false }), type: "application/pdf" };
+  }
+  if (job.file.size <= MAX_BODY) return { bytes: new Uint8Array(await job.file.arrayBuffer()), type: job.file.type || "image/jpeg" };
+  const bmp = await createImageBitmap(job.file);               // too big for one request: re-encode smaller
+  for (const [edge, q] of [[4000,.92],[3400,.9],[3000,.85],[2600,.8],[2200,.75]]) {
+    const f = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", q));
+    if (blob && blob.size <= MAX_BODY) return { bytes: new Uint8Array(await blob.arrayBuffer()), type: "image/jpeg" };
+  }
+  throw new Error("image is too large to upload even after shrinking");
+}
+
+function failRow(job, why) {
+  return { page: job.page, card: 0, source_file: job.file.name, name:"", title:"", company:"", address:"", email:"",
+           mobile:"", phone:"", fax:"", website:"", qr:"", thumb:"", notes: `PAGE FAILED: ${why}` };
+}
+
+async function sendPage(job, body, signal) {
+  let lastErr = "unknown error";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    try {
+      const { res, data, text } = await api("/api/extract", { method: "POST", signal, body: body.bytes,
+        headers: { "Content-Type": body.type, "X-Filename": encodeURIComponent(job.file.name), "X-Page": String(job.page) } });
+      if (res.ok && data) return data;
+      if (res.status === 401) { showLogin(); throw new Error("Your session expired. Log in again, then re-run."); }
+      if (res.status === 413) return { fatal: `this page is ${(body.bytes.length/1048576).toFixed(1)} MB; the limit is about 4.5 MB per page. Rescan at 300 DPI or compress the PDF.` };
+      lastErr = (data && data.error) || `server returned ${res.status}${text ? ": " + text.slice(0, 120) : ""}`;
+      if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) return { fatal: lastErr };
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+      if (/session expired/.test(e.message)) throw e;
+      lastErr = e.message || "network error";
+    }
+    await sleep(1500 * (attempt + 1));
+  }
+  return { fatal: lastErr };
+}
+
+$("go").addEventListener("click", async () => {
+  if (running || !selected.length) return;
+  running = true; abort = new AbortController(); rows = []; pageInfo = []; exported = true;
+  $("go").disabled = true; $("cancel").classList.remove("hidden"); $("run-err").textContent = "";
+  $("results-panel").classList.add("hidden"); $("progress-box").classList.remove("hidden");
+  try {
+    const jobs = await planJobs(selected);
+    $("bar").max = jobs.length; $("bar").value = 0;
+    for (let n = 0; n < jobs.length; n++) {
+      const job = jobs[n];
+      const multi = selected.length > 1 ? ` (${job.file.name})` : "";
+      $("status").textContent = `Processing page ${n + 1} of ${jobs.length}${multi}… this can take a minute per page.`;
+      let result;
+      try {
+        const body = await buildBody(job);
+        result = body.bytes.length > MAX_BODY
+          ? { fatal: `this page is ${(body.bytes.length/1048576).toFixed(1)} MB; the limit is about 4.5 MB per page. Rescan at 300 DPI or compress the PDF.` }
+          : await sendPage(job, body, abort.signal);
+      } catch (e) { if (e.name === "AbortError" || /session expired/.test(e.message)) throw e; result = { fatal: e.message }; }
+      if (result.fatal) { rows.push(failRow(job, result.fatal)); pageInfo.push({ page: job.page, file: job.file.name, cards_detected: 0, warnings: [`Page failed: ${result.fatal}`] }); }
+      else { rows.push(...result.rows); result.pages.forEach(p => pageInfo.push({ ...p, file: job.file.name })); }
+      $("bar").value = n + 1;
+      exported = false;                      // new unsaved results exist
+      render();
+    }
+    $("status").textContent = "Done.";
+  } catch (e) {
+    $("run-err").textContent = e.name === "AbortError" ? "Stopped. Results so far are shown below." : e.message;
+    render();
+  } finally {
+    running = false; abort = null; $("cancel").classList.add("hidden"); $("go").disabled = !selected.length;
+  }
+});
+$("cancel").addEventListener("click", () => abort && abort.abort());
+
+/* ---------- results table ---------- */
+function rowClass(r) {
+  if (/EXTRACTION FAILED|PAGE FAILED|NO CARDS DETECTED/.test(r.notes)) return "fail";
+  return r.notes ? "flag" : "";
+}
+function render() {
+  if (!rows.length && !pageInfo.length) return;
+  $("results-panel").classList.remove("hidden");
+  const cards = rows.filter(r => r.card > 0).length;
+  const flagged = rows.filter(r => r.notes).length;
+  $("summary-title").textContent = `${cards} card${cards === 1 ? "" : "s"} from ${pageInfo.length} page${pageInfo.length === 1 ? "" : "s"} · ${flagged} row${flagged === 1 ? " needs" : "s need"} review`;
+  const pl = $("pages-list"); pl.textContent = "";
+  pageInfo.forEach(p => {
+    const li = document.createElement("li");
+    li.textContent = `${pageInfo.some(x => x.file !== p.file) ? p.file + " · " : ""}Page ${p.page}: ${p.cards_detected} card${p.cards_detected === 1 ? "" : "s"} detected`;
+    (p.warnings || []).forEach(w => { const s = document.createElement("div"); s.className = "w"; s.textContent = "⚠ " + w; li.appendChild(s); });
+    pl.appendChild(li);
+  });
+  const head = $("table").tHead; head.textContent = "";
+  const hr = head.insertRow();
+  ["Page · Card", "Card image", ...COLS.map(c => c[1])].forEach(t => { const th = document.createElement("th"); th.textContent = t; hr.appendChild(th); });
+  const body = $("table").tBodies[0]; body.textContent = "";
+  rows.forEach((r, i) => {
+    const tr = body.insertRow(); tr.className = rowClass(r);
+    let td = tr.insertCell(); td.className = "idx"; td.textContent = r.card ? `${r.page} · ${r.card}` : `${r.page}`;
+    td = tr.insertCell(); td.className = "thumb";
+    if (r.thumb) { const img = document.createElement("img"); img.alt = `Card ${r.card} on page ${r.page}`; img.src = "data:image/jpeg;base64," + r.thumb;
+      img.addEventListener("click", () => { $("lightbox-img").src = img.src; $("lightbox").showModal(); }); td.appendChild(img); }
+    COLS.forEach(([key]) => {
+      const c = tr.insertCell(); if (key === "notes") c.className = "notes";
+      c.textContent = r[key] || "";
+      c.setAttribute("contenteditable", "plaintext-only");
+      c.addEventListener("input", () => { r[key] = c.innerText.replace(/\n$/, ""); exported = false; });
+    });
+  });
+}
+$("lightbox").addEventListener("click", () => $("lightbox").close());
+
+/* ---------- CSV export (client side, from the data already returned) ---------- */
+function csvCell(v) { v = String(v ?? ""); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function buildCsv(protect) {
+  const lines = [COLS.map(c => csvCell(c[1])).join(",")];
+  rows.forEach(r => lines.push(COLS.map(([k]) => {
+    const v = r[k] || "";
+    return protect && PHONE_KEYS.has(k) && v ? csvCell(`="${v.replace(/"/g, '""')}"`) : csvCell(v);
+  }).join(",")));
+  return "﻿" + lines.join("\r\n") + "\r\n";            // BOM so Excel reads Chinese/Japanese correctly
+}
+$("export").addEventListener("click", () => {
+  const blob = new Blob([buildCsv($("protect").checked)], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `business-cards-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  exported = true;
+});
+
+function resetAll() {
+  rows = []; pageInfo = []; selected = []; exported = true;
+  $("results-panel").classList.add("hidden"); $("progress-box").classList.add("hidden");
+  $("files-list").textContent = ""; $("go").disabled = true; $("run-err").textContent = "";
+}
+$("reset").addEventListener("click", () => { if (!exported && !confirm("Discard these results? They have not been exported.")) return; resetAll(); });
+window.addEventListener("beforeunload", (e) => { if (rows.length && !exported) { e.preventDefault(); e.returnValue = ""; } });
+
+boot();
+</script>
+</body>
+</html>

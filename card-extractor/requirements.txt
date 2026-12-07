@@ -1,0 +1,8 @@
+# Runtime dependencies for the Vercel Python functions.
+# PyMuPDF is pinned below 2.0 on purpose: 2.x pulls in onnxruntime, networkx and
+# other packages that would blow past Vercel's function bundle size limit.
+pymupdf>=1.26,<2
+opencv-python-headless>=4.10
+numpy>=2.0
+zxing-cpp>=2.2
+anthropic>=1.0
