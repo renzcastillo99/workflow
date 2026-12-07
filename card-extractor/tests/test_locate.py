@@ -95,11 +95,11 @@ def test_locator_can_be_switched_off_per_request_and_globally(locator_on, opencv
     assert client.calls == [] and "NO CARDS DETECTED" in out["rows"][0]["notes"]
 
 
-def test_locator_is_opt_in_and_never_runs_by_default(locator_on, opencv_blind):
+def test_locator_is_on_by_default_as_a_fallback(locator_on, opencv_blind):
     page, placed = make_page(bg="white")
     client = FakeClient([router(placed)])
-    out = pipeline.process_upload(page_to_pdf_bytes(page), "scan.pdf", client=client)      # no opt-in
-    assert client.calls == [] and "NO CARDS DETECTED" in out["rows"][0]["notes"]
+    out = pipeline.process_upload(page_to_pdf_bytes(page), "scan.pdf", client=client, workers=4)   # no flag given
+    assert len(out["rows"]) == 8 and out["pages"][0]["strategy"] == "ai-locator"
 
 
 def test_locator_failure_keeps_a_visible_row_and_a_warning(locator_on, opencv_blind):

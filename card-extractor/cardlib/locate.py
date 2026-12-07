@@ -71,11 +71,12 @@ _params_mode = "full"
 
 
 def enabled(flag=None) -> bool:
-    """Off unless the caller explicitly opts in (the checkbox in the page sends X-Locator: 1), because it
-    shows Claude a reduced copy of a whole page. env CARD_LOCATOR=off|0|false|no overrides everyone."""
+    """On by default (owner's decision: it shows Claude a reduced copy of a whole page, only on pages where
+    OpenCV failed). The checkbox in the page sends X-Locator: 0 to opt out for a run, and env
+    CARD_LOCATOR=off|0|false|no blocks it for everyone."""
     if (os.environ.get("CARD_LOCATOR") or "auto").strip().lower() in ("off", "0", "false", "no"):
         return False
-    return flag is True
+    return flag is not False
 
 
 def _prepare(page: np.ndarray):

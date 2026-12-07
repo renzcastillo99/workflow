@@ -42,9 +42,10 @@ no cards or is unsure, the page is handled by a **card locator**:
 3. The locator replaces OpenCV only if it finds **more** cards. The page header says
    "Claude located N card(s)", so compare N with your physical page.
 
-It is **off by default** (it is the only case where a whole page is shown to Claude). Tick *If card
-borders can't be found, let Claude locate the cards* before extracting to use it, or block it for
-everyone with `CARD_LOCATOR=off`. With it off, such pages show `NO CARDS DETECTED`.
+It is **on by default** and used only on pages where OpenCV failed (it is the only case where a whole
+page is shown to Claude). Untick *If card borders can't be found, let Claude locate the cards* before
+extracting to skip it for a run, or block it for everyone with `CARD_LOCATOR=off`. With it off, such
+pages show `NO CARDS DETECTED`.
 The reduced page copy is the only time more than one card is visible to Claude at once; if your
 policy forbids that, turn it off and scan cards on a **black sheet with ~5 mm gaps** instead (OpenCV
 handles that reliably).
@@ -109,7 +110,7 @@ The card image and page/card numbers are shown in the table for checking, but ar
    | `CLAUDE_MODEL` | no | default `claude-opus-5-5` |
    | `CLAUDE_EFFORT` | no | thinking depth, default `high` (`low`/`medium`/`high`/`xhigh`/`max`); `none` to omit |
    | `CLAUDE_CONCURRENCY` | no | parallel card calls per page, default `8` |
-   | `CARD_LOCATOR` | no | `off` blocks the optional AI card locator for everyone (otherwise each run opts in with a checkbox, default unticked) |
+   | `CARD_LOCATOR` | no | `off` blocks the AI card locator fallback for everyone (default: on; each run can untick it in the page) |
    | `CLAUDE_LOCATOR_EFFORT` | no | thinking depth for the locator call, default `medium` |
    | `FUNCTION_TIME_BUDGET` | no | seconds before remaining cards on a page fail loudly, default `270` (keep below `maxDuration`) |
 

@@ -34,7 +34,7 @@ const OUT = process.env.OUT;
   // --- upload + progress ---
   await page.setInputFiles("#file", PDF);
   assert.match(await page.textContent("#files-list"), /scan\.pdf/);
-  assert.strictEqual(await page.isChecked("#locator"), false, "AI locator fallback is opt-in (off by default)");
+  assert.strictEqual(await page.isChecked("#locator"), true, "AI locator fallback is on by default");
   await page.click("#go");
   await page.waitForFunction(() => /Processing page \d+ of 2/.test(document.getElementById("status").textContent), null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById("status").textContent === "Done.", null, { timeout: 120000 });
