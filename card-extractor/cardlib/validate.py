@@ -4,19 +4,31 @@ from __future__ import annotations
 
 import re
 
-_EXT = re.compile(r"(?i)(?:(?<![a-z])(?:ext|extn|extension|x)\.?\s*|#\s*)\d+")
+# An extension is "<word> digits": ext 12, x45, loc. 330, local 200, to 12, #12, 分機5222 ...
+_EXT = re.compile(
+    r"(?i)(?:(?<![a-z])(?:ext|extn|extension|x|loc|local|to)[.:]?\s*|#\s*|分機|分机|內線|内线|轉|转)\s*\d+")
+# Line tags that are printed next to a number: (DL), D.L., (TL), direct line ...
+_LINE_TAG = re.compile(r"(?i)\(?(?<![a-z])(?:d\.?l\.?|t\.?l\.?|direct\s+line|trunk\s+line)(?![a-z])\)?")
 _LETTER = re.compile(r"[^\W\d_]")          # any unicode letter
 _NUMBER_FIELDS = (("mobile", "Mobile"), ("phone", "Phone"), ("fax", "Fax"))
+# several numbers in one cell: "a | b", "a, b", "a; b", "a / b" (a slash with spaces; "xxx-0671/80" is one number)
+_NUMBER_SPLIT = re.compile(r"\s*(?:\||;|,|\s/\s)\s*")
 
 
 def _segments(value: str):
     return [s.strip() for s in value.split("|") if s.strip()]
 
 
+def _number_segments(value: str):
+    return [s.strip() for s in _NUMBER_SPLIT.split(value) if s.strip()]
+
+
 def check_number(label: str, value: str) -> list[str]:
     issues = []
-    for seg in _segments(value):
-        core = _EXT.sub("", seg)          # "ext. 123" / "x45" are legitimate letters
+    for seg in _number_segments(value):
+        core = _LINE_TAG.sub("", _EXT.sub("", seg))   # "ext. 123", "local 200", "(DL)" are legitimate letters
+        if not any(ch.isdigit() for ch in core) and not _LETTER.search(core) and "?" not in core:
+            continue                       # nothing but an extension / line tag left over after a split
         if _LETTER.search(core):
             issues.append(f"{label} contains letters: {seg!r}")
         if "?" in seg:

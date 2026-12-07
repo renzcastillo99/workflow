@@ -58,4 +58,12 @@ assert.deepStrictEqual([out.exported, out.skipped], [2, 2]);
 const lines = out.csv.replace(/^﻿/, "").trim().split("\r\n");
 assert.strictEqual(lines[0], O.HEADERS.join(",")); assert.strictEqual(lines.length, 3);
 assert(out.csv.startsWith("﻿") && out.csv.includes("王小明") && out.csv.includes("星辰科技有限公司"));
+// joined address lines: no doubled commas, label lines keep a plain space
+assert.strictEqual(O.flattenAddress("58-2, Jalan PJU 8/5B, Bandar Damansara Perdana,\n47820 Petaling Jaya"),
+  "58-2, Jalan PJU 8/5B, Bandar Damansara Perdana, 47820 Petaling Jaya");
+assert.strictEqual(O.flattenAddress("HEAD OFFICE:\nENZO Building\r\n\n399 Sen. Gil Puyat Avenue"),
+  "HEAD OFFICE: ENZO Building, 399 Sen. Gil Puyat Avenue");
+assert.strictEqual(O.flattenAddress("Line one\nLine two"), "Line one, Line two");
+assert.strictEqual(O.flattenAddress(""), ""); assert.strictEqual(O.flattenAddress(undefined), "");
+assert.strictEqual(O.toOutlookRecord({ ...base, address: "Ayala Plaza,\nAyala Avenue" })["Business Street"], "Ayala Plaza, Ayala Avenue");
 console.log("outlook unit tests passed");

@@ -44,3 +44,29 @@ def test_empty_and_partial_rows():
 def test_cjk_name_and_phone_with_cjk_label_flagged():
     assert validate_row(row(name="王小明", company="星辰科技有限公司", mobile="+86 138 0013 8000")) == []
     assert any("letters" in i for i in validate_row(row(mobile="手机 138 0013 8000")))
+
+
+def test_extension_words_and_line_tags_are_not_letters():
+    # strings taken from the real scan
+    for value in ("(632) 633-6783 / 910-2727 local 200",
+                  "(632) 436-5103, 433-4049 loc. 330",
+                  "631-3124 (DL) / 910-2727",
+                  "02-7710-6666分機5222",
+                  "886-2-7710-6666 Ext.5510",
+                  "+63.2.904-2567 D.L."):
+        assert validate_row(row(phone=value)) == [], value
+
+
+def test_multiple_numbers_in_one_cell_are_counted_separately():
+    for value in ("+632 848 5327 / 759 4383",              # " / " separates two numbers
+                  "(632) 235-2339, 288-3956",
+                  "(632) 638-8977; 637-3635",
+                  "(632) 433-3555 / 433-4049 local 209"):   # used to count as 20 digits
+        assert validate_row(row(fax=value)) == [], value
+    # a genuine misread inside a multi-number cell is still caught
+    assert any("letters" in i for i in validate_row(row(phone="(632) 235-2339, 28A-3956")))
+    assert any("too few" in i for i in validate_row(row(phone="(632) 235-2339, 288")))
+
+
+def test_cjk_extension_words_do_not_hide_real_label_text():
+    assert any("letters" in i for i in validate_row(row(phone="電話 02-7710-6666")))

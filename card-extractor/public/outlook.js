@@ -26,6 +26,18 @@
   const isPrefix = (t) => PREFIXES.has(strip(t));
   const isSuffix = (t) => SUFFIXES.has(strip(t));
 
+  /** Join address lines with ", " without doubling punctuation: a line that already ends in a comma
+   *  ("Perdana,") gets no second one, and a label line ("HEAD OFFICE:") is followed by a space only. */
+  function flattenAddress(raw) {
+    const lines = String(raw || "").split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean);
+    let out = "";
+    lines.forEach((line, i) => {
+      if (i === 0) { out = line; return; }
+      out += /[:;,]$/.test(out) ? " " + line : ", " + line;
+    });
+    return out;
+  }
+
   /** Split "First Last", "Last, First", "Dr. First M. Last Jr." and CJK names into Outlook parts. */
   function parseName(raw) {
     const out = { title: "", first: "", last: "", suffix: "", other: [] };
@@ -110,7 +122,7 @@
       "Business Phone": phones[0] || "", "Business Phone 2": phones[1] || "",
       "Mobile Phone": mobiles[0] || "", "Other Phone": mobiles[1] || "", "Business Fax": faxes[0] || "",
       "Web Page": webs[0] || "",
-      "Business Street": String(r.address || "").replace(/\s*[\r\n]+\s*/g, ", ").trim(),
+      "Business Street": flattenAddress(r.address),
       "Notes": notes.join(" | "), "Categories": CATEGORY,
     };
   }
@@ -126,7 +138,7 @@
     return { csv: "﻿" + lines.join("\r\n") + "\r\n", exported: kept.length, skipped: records.length - kept.length };
   }
 
-  const api = { HEADERS, CATEGORY, parseName, toOutlookRecord, buildCsv };
+  const api = { HEADERS, CATEGORY, parseName, flattenAddress, toOutlookRecord, buildCsv };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.OutlookExport = api;
 })(typeof window !== "undefined" ? window : globalThis);

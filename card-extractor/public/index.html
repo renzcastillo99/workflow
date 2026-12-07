@@ -314,7 +314,7 @@ $("lightbox").addEventListener("click", () => $("lightbox").close());
 // One cell grid shared by CSV and Excel. Address lines are joined with ", " like the earlier export.
 function cellValue(r, key) {
   const v = r[key] || "";
-  return key === "address" ? v.replace(/\s*[\r\n]+\s*/g, ", ").trim() : v;
+  return key === "address" ? OutlookExport.flattenAddress(v) : v;
 }
 const stamp = () => new Date().toISOString().slice(0, 10);
 function download(blob, name) {
