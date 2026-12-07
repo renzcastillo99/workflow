@@ -72,3 +72,20 @@ def test_tidied_real_card_values_raise_no_review_flags():
     row = {**tidy(phone="(632) 436-5103, 433-4049 loc. 330 | 0922-8160631", fax="(632) 433-3555, 435-1805"),
            "name": "Dante D. Marmol", "company": "ADTEL", "qr": ""}
     assert validate_row(row) == []
+
+
+def test_two_emails_printed_with_a_slash_are_split_so_they_are_not_flagged():
+    t = tidy(email="ecpalisoc@yahoo.com/mfburac@dmcinet.com")
+    assert t["email"] == "ecpalisoc@yahoo.com | mfburac@dmcinet.com"
+    row = {**t, "name": "Edilberto C. Palisoc", "company": "D.M.CONSUNJI, INC.", "qr": ""}
+    assert validate_row(row) == []
+    assert tidy(email="a@x.com, b@y.com; c@z.org")["email"] == "a@x.com | b@y.com | c@z.org"
+    assert tidy(email="a@x.com b@y.com")["email"] == "a@x.com | b@y.com"
+    assert tidy(email="a@x.com | b@y.com")["email"] == "a@x.com | b@y.com"       # already fine
+
+
+def test_a_broken_email_is_left_exactly_as_printed():
+    for printed in ("rtcasas@adtelinc.com ph", "bosamviewyahoo.com.ph", "a@x.com | bosamviewyahoo.com.ph",
+                    "heike@toll4europe.eu"):
+        assert tidy(email=printed)["email"] == printed
+    assert any("space" in i for i in validate_row({**BASE, "name": "A", "email": "rtcasas@adtelinc.com ph"}))

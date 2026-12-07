@@ -27,12 +27,24 @@ def looks_mobile(number: str) -> bool:
             or (d.startswith("09") and len(d) in (10, 11)))
 
 
+def _split_emails(value: str) -> str:
+    """"a@x.com/b@y.com" (printed with a slash, comma or space) is two addresses: use the " | " separator
+    the rest of the app understands. Only when EVERY piece contains an "@", so a broken address such as
+    "name@site.com ph" is left exactly as printed (and flagged)."""
+    out = []
+    for seg in _segments(value):
+        parts = [p for p in re.split(r"\s*[/,;]\s*|\s+", seg) if p]
+        out.extend(parts if len(parts) > 1 and all("@" in p for p in parts) else [seg])
+    return SEP.join(out)
+
+
 def tidy_fields(fields: dict) -> dict:
     f = dict(fields)
     for key in _ONE_LINE:
         f[key] = _WRAP.sub(" ", f.get(key, "")).strip()
     for key in _LISTS:
         f[key] = _WRAP.sub(SEP, f.get(key, "")).strip()
+    f["email"] = _split_emails(f["email"])
 
     lines = [ln.strip() for ln in re.split(r"[\r\n]+", f.get("address", "")) if ln.strip()]
     if lines:

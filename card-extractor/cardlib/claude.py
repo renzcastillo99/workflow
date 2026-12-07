@@ -61,6 +61,8 @@ RULES
    - title: job title / position (include a department if it is part of the title line). If it
      runs over several lines, join them with a single space.
    - company: company or organisation name, on ONE line (join wrapped lines with a single space).
+     If several names are printed (a brand or logo name and the legal entity, a parent company),
+     include each, separated by " | ". Never put a company name in the address.
    - address: the postal address WITHOUT its label word ("Add:", "Address:"), one printed line per
      line, joined with a newline (\\n).
    - email: email address(es).
