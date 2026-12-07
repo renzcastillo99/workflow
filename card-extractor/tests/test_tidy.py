@@ -89,3 +89,27 @@ def test_a_broken_email_is_left_exactly_as_printed():
                     "heike@toll4europe.eu"):
         assert tidy(email=printed)["email"] == printed
     assert any("space" in i for i in validate_row({**BASE, "name": "A", "email": "rtcasas@adtelinc.com ph"}))
+
+
+def test_company_name_at_the_start_of_the_address_moves_to_company():
+    one_line = tidy(company="SMC INFRASTRUCTURE",
+                    address="San Miguel Holdings Corp., 20/F San Miguel Properties Centre, 7 St. Francis Street, Mandaluyong City")
+    assert one_line["company"] == "SMC INFRASTRUCTURE | San Miguel Holdings Corp."
+    assert one_line["address"] == "20/F San Miguel Properties Centre, 7 St. Francis Street, Mandaluyong City"
+    own_line = tidy(company="SMC INFRASTRUCTURE", address="San Miguel Holdings Corp.\n20/F Properties Centre\nMandaluyong")
+    assert own_line["company"] == "SMC INFRASTRUCTURE | San Miguel Holdings Corp."
+    assert own_line["address"] == "20/F Properties Centre\nMandaluyong"
+    # already the company: dropped from the address, not duplicated
+    dup = tidy(company="EEI CORPORATION", address="EEI CORPORATION\n12 MANGGAHAN ST.")
+    assert dup["company"] == "EEI CORPORATION" and dup["address"] == "12 MANGGAHAN ST."
+    assert tidy(address="Gigaset GmbH, 20 Main St")["company"] == "Gigaset GmbH"
+
+
+def test_real_addresses_are_never_touched():
+    for addr in ("SOL Building 112 Amorsolo Street,\nLegaspi Village, 1229 Makati City",      # digits
+                 "Ayala Tower One, Ayala Avenue, Makati City",                               # no company ending
+                 "2F Benpres Building, Exchange Road",
+                 "Makati Co.",                                                               # would leave no address
+                 "Unit 5, ABC Corp., Makati City"):                                          # company not first
+        t = tidy(company="X", address=addr)
+        assert t["address"] == addr and t["company"] == "X", addr

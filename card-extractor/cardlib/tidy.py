@@ -27,6 +27,35 @@ def looks_mobile(number: str) -> bool:
             or (d.startswith("09") and len(d) in (10, 11)))
 
 
+_COMPANY_END = re.compile(r"(?i)(?:\b(?:corp|corporation|inc|incorporated|ltd|limited|co|company|holdings|gmbh|pte|"
+                          r"sdn|bhd|llc|plc|ag|bv|kk)\.?|\bs\.a\.)$")
+
+
+def _move_company_out_of_address(f: dict) -> None:
+    """A legal entity name that the model put at the start of the address ("San Miguel Holdings Corp., 20/F ...")
+    belongs to Company. Only the FIRST line or the first comma-separated part, only when it holds no digit
+    (a street or building has one) and ends like a company name. The text is moved, never dropped."""
+    lines = [ln for ln in f["address"].split("\n") if ln.strip()]
+    if not lines:
+        return
+    first = lines[0]
+    head, sep, rest = first.partition(", ")
+    for candidate, remainder in ((first, None), (head, rest if sep else None)):
+        name = candidate.strip().rstrip(",").strip()
+        if (name and len(name) <= 60 and not re.search(r"\d", name) and _COMPANY_END.search(name)
+                and (remainder is not None or candidate is first)):
+            if candidate is first:
+                new_lines = lines[1:]
+            else:
+                new_lines = [remainder.strip()] + lines[1:]
+            if not any(new_lines):
+                return                                      # nothing else would be left of the address
+            f["address"] = "\n".join(ln for ln in new_lines if ln)
+            if name.lower() not in f["company"].lower():
+                f["company"] = f["company"] + (" | " if f["company"] else "") + name
+            return
+
+
 def _split_emails(value: str) -> str:
     """"a@x.com/b@y.com" (printed with a slash, comma or space) is two addresses: use the " | " separator
     the rest of the app understands. Only when EVERY piece contains an "@", so a broken address such as
@@ -50,6 +79,7 @@ def tidy_fields(fields: dict) -> dict:
     if lines:
         lines[0] = _ADDRESS_LABEL.sub("", lines[0]).strip()
     f["address"] = "\n".join(ln for ln in lines if ln)
+    _move_company_out_of_address(f)
 
     phones = _segments(f["phone"])
     moved = [p for p in phones if looks_mobile(p)]
