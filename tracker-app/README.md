@@ -49,6 +49,17 @@ The data is **not real-time**: it is as fresh as the last upload.
 2. An admin downloads the latest file and uploads it in **Admin → Upload Excel**.
 3. The preview shows new, changed and removed rows. Status changes are written to each document's history automatically.
 
+## Create the tracker from a folder (Admin → Create tracker)
+
+The tracker can be built from the files themselves, with no Excel file. Choose the main folder; the app reads every file in every subfolder (names, folder path and last-modified date only, **nothing is uploaded**).
+
+- **Folder that carries the status:** type its name (for example `Document Transmittal`; the number in front, like `2. `, does not matter). If the scanned folder contains one, the box is filled in automatically. Only files **inside** that folder become tracker rows and get a status. **All other files are only counted** (shown on the Dashboard, grouped by folder). Leave the box empty to track every file.
+- **Status** comes from the folder the file sits in, below the status folder: `Approved`, `Approved with comments`, `Not approved` / `Rejected` / `For revision`, `Cancelled` / `Superseded`. Any other file is `Submitted`.
+- **Other columns:** project = the chosen folder name (or each subfolder, if ticked); sub-project and type = the first and second folder below the status folder; reference, revision and title from the file name (`MLFF-NLEX-ELC-001_RevA_Title.pdf`); date = file last modified.
+- Scan the folder again to update it. A file moved into `Approved` is recorded as a status change in the document's history.
+- The preview shows how the first files were read. Excel import still exists under *Advanced*.
+- **Delete:** Admin → Projects & links → Delete removes a project with its documents and history (your real files are never touched).
+
 ## Folder check (compare a whole folder with the tracker)
 
 Instead of checking files one by one, pick the **main folder**. The app reads **every subfolder** too.

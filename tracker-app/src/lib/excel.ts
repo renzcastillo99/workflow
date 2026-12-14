@@ -31,6 +31,8 @@ export interface ImportPayload {
   projects: { code: string; name: string; client: string; category: string }[]
   statuses: { name: string; court: string; sort_order: number }[]
   rows: ImportRow[]
+  /** files that are only counted (not tracked), per project and folder */
+  counts?: { project: string; label: string; count: number }[]
 }
 export interface ParseResult {
   payload: ImportPayload

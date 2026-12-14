@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { parseTrackerFile, type ImportPayload, type ParseResult } from '../lib/excel'
-import { buildTrackerFromFiles, type BuildResult, type ScannedFile } from '../lib/foldertracker'
+import { buildTrackerFromFiles, detectTrackFolder, type BuildResult, type ScannedFile } from '../lib/foldertracker'
 import { useData } from '../lib/data'
 import { fmtDateTime } from '../lib/format'
 import { btn2Cls, btnCls, Card, inputCls, Notice } from '../components/ui'
@@ -28,6 +28,7 @@ export default function ImportTab() {
   const [scan, setScan] = useState<{ files: ScannedFile[]; root: string } | null>(null)
   const [folderProject, setFolderProject] = useState('')
   const [perSub, setPerSub] = useState(false)
+  const [trackFolder, setTrackFolder] = useState('')
   const [built, setBuilt] = useState<BuildResult | null>(null)
 
   useEffect(() => {
@@ -57,15 +58,16 @@ export default function ImportTab() {
     }))
     clear(); setDone(null)
     const root = files[0]?.path.split('/')[0] ?? ''
-    setScan({ files, root }); setFolderProject(root); setPerSub(false)
-    await buildFolder(files, root, false)
+    const track = detectTrackFolder(files)
+    setScan({ files, root }); setFolderProject(root); setPerSub(false); setTrackFolder(track)
+    await buildFolder(files, root, false, track)
   }
 
   /** turn the files into tracker rows, then ask the server for a preview (nothing is saved yet) */
-  async function buildFolder(files: ScannedFile[], project: string, perSubfolder: boolean) {
+  async function buildFolder(files: ScannedFile[], project: string, perSubfolder: boolean, track: string) {
     setBusy(true); setErrors([]); setPreview(null); setPayload(null); setWarnings([])
     try {
-      const res = buildTrackerFromFiles(files, { project, perSubfolder })
+      const res = buildTrackerFromFiles(files, { project, perSubfolder, trackFolder: track.trim() })
       setBuilt(res)
       if (res.errors.length) return setErrors(res.errors)
       const data = await api<Preview & { ok: boolean; errors?: string[] }>('import', { payload: res.payload, dry_run: true })
@@ -131,6 +133,7 @@ export default function ImportTab() {
         <details className="mb-3 text-sm text-slate-600">
           <summary className="cursor-pointer">How each column is filled in</summary>
           <ul className="mt-1 list-disc pl-5 text-xs">
+            <li><b>Folder with the status</b>: when you fill in the box below (for example <i>Document Transmittal</i>), only files inside a folder with that name are tracked and get a status. <b>All other files are only counted</b> (shown on the Dashboard by folder). Leave the box empty to track every file.</li>
             <li><b>Project</b>: the name you give below (the chosen folder by default), or each direct subfolder when you tick the box.</li>
             <li><b>Sub-project / Document type</b>: the first and second subfolder inside the project (numbers like “01_” are dropped). If there is no second subfolder, the file type (PDF, DOCX…) is shown.</li>
             <li><b>Document ref, revision, title</b>: from the file name. A reference like <code>MLFF-NLEX-ELC-001</code> and a revision like <code>Rev A</code>, <code>R2</code> are recognized. When the name has no reference, the file name itself is used.</li>
@@ -154,8 +157,16 @@ export default function ImportTab() {
                 <input className={inputCls} value={folderProject} disabled={perSub} onChange={(e) => setFolderProject(e.target.value)} />
               </div>
               <label className="flex items-center gap-2 pb-1.5 text-sm"><input type="checkbox" checked={perSub} onChange={(e) => setPerSub(e.target.checked)} /> Each subfolder is a separate project</label>
-              <button className={btn2Cls} disabled={busy || (!perSub && !folderProject.trim())} onClick={() => void buildFolder(scan.files, folderProject.trim(), perSub)}>Update preview</button>
+              <button className={btn2Cls} disabled={busy || (!perSub && !folderProject.trim())} onClick={() => void buildFolder(scan.files, folderProject.trim(), perSub, trackFolder)}>Update preview</button>
             </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Folder that carries the status (optional)</label>
+              <input className={inputCls} value={trackFolder} placeholder="e.g. Document Transmittal" onChange={(e) => setTrackFolder(e.target.value)} />
+              <p className="mt-1 text-xs text-slate-500">Only files inside a folder with this name are tracked. Files elsewhere are just counted. Empty = track every file. The number in front (“2. ”) does not matter.</p>
+            </div>
+            {built && built.countedTotal > 0 && (
+              <p className="text-xs text-slate-600"><b>{built.countedTotal.toLocaleString()}</b> other files are only counted: {built.counted.slice(0, 6).map((c) => `${c.label} ${c.count.toLocaleString()}`).join(' · ')}{built.counted.length > 6 ? ' …' : ''}</p>
+            )}
             <p className="text-xs text-slate-500">Use the same project name every time you scan this project, so it updates the same project.</p>
             {built && built.byStatus.length > 0 && (
               <p className="text-xs text-slate-600">By status: {built.byStatus.map(([n, c]) => `${n} ${c.toLocaleString()}`).join(' · ')}</p>

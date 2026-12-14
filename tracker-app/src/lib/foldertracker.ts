@@ -10,6 +10,23 @@ export interface BuildOptions {
   project?: string
   /** the chosen folder holds several projects: each direct subfolder is one project */
   perSubfolder?: boolean
+  /**
+   * Only files inside a folder with this name get a status and become tracker rows (for example
+   * "Document Transmittal"). Every other file is only COUNTED. Empty = every file is a tracker row.
+   */
+  trackFolder?: string
+}
+
+/** "2. Document Transmittal" and "document   transmittal" are the same folder name */
+const normFolder = (f: string) => f.toLowerCase().replace(/^\d+[\s._-]+/, '').replace(/[_\s]+/g, ' ').trim()
+
+/** If the scanned files contain a "Document Transmittal" folder, suggest it as the folder that carries the status. */
+export function detectTrackFolder(files: { path: string }[]): string {
+  for (const f of files) {
+    const parts = f.path.split('/')
+    if (parts.slice(0, -1).some((x) => normFolder(x).includes('document transmittal'))) return 'Document Transmittal'
+  }
+  return ''
 }
 
 export interface Sample { path: string; doc_ref: string; title: string; revision: string; status: string; sub_area: string; doc_type: string }
@@ -20,6 +37,9 @@ export interface BuildResult {
   /** files turned into tracker rows / files left out (temp files, hidden files) */
   used: number
   ignored: number
+  /** files outside the tracker folder: only counted (by folder) */
+  counted: { project: string; label: string; count: number }[]
+  countedTotal: number
   byStatus: [string, number][]
   samples: Sample[]
   /** rough size of what will be sent to the server */
@@ -98,7 +118,10 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   const paths: string[] = []
   const projects = new Set<string>()
   const byStatus = new Map<string, number>()
+  const outside = new Map<string, Map<string, number>>() // project -> folder label -> files
+  const track = normFolder(opts.trackFolder ?? '')
   let ignored = 0
+  let countedTotal = 0
 
   for (const f of sorted) {
     const parts = f.path.split('/').filter(Boolean)
@@ -108,14 +131,26 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
 
     let project: string
     let inside: string[]
-    if (opts.perSubfolder) {
-      project = folders.length >= 2 ? folders[1] : folders[0] ?? root
-      inside = folders.slice(2)
-    } else {
-      project = typed || folders[0] || root
-      inside = folders.slice(1)
-    }
+    const base = opts.perSubfolder ? 2 : 1 // folders above this are the chosen folder (and the project folder)
+    if (opts.perSubfolder) project = folders.length >= 2 ? folders[1] : folders[0] ?? root
+    else project = typed || folders[0] || root
     if (!project) project = 'Documents'
+    inside = folders.slice(base)
+
+    if (track) {
+      // only files inside the tracker folder are tracked; the folders below it are used for status / areas
+      let at = -1
+      for (let i = base; i < folders.length; i++) if (normFolder(folders[i]).includes(track)) { at = i; break }
+      if (at < 0) {
+        const label = folders.slice(base, base + 2).join(' / ') || '(main folder)'
+        const m = outside.get(project) ?? new Map<string, number>()
+        m.set(label, (m.get(label) ?? 0) + 1)
+        outside.set(project, m)
+        countedTotal++
+        continue
+      }
+      inside = folders.slice(at + 1)
+    }
 
     // status: nearest folder with a status meaning wins; those folders are not "areas"
     let status = DEFAULT_FILE_STATUS
@@ -131,7 +166,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
       doc_type: areas[1] ?? extOf(name), sub_area: areas[0] ?? '', transmittal_no: '',
       submission_date: isoLocal(f.modified), issued_for: '', comments_due_date: null, response_date: null,
       status, reply_due_date: null, reply_date: null, update_target_date: null, owner: '', members: '',
-      remarks: inside.length ? `Folder: ${inside.join(' / ')}` : '',
+      remarks: folders.length > base ? `Folder: ${folders.slice(base).join(' / ')}` : '',
     })
     paths.push(f.path)
     projects.add(project)
@@ -139,7 +174,18 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   }
 
   if (sorted.length === 0) errors.push('No files were found in that folder.')
+  else if (rows.length === 0 && countedTotal > 0) errors.push(`None of the ${countedTotal.toLocaleString()} files is inside a folder called “${opts.trackFolder}”. Check the name, or clear it to use every file.`)
   else if (rows.length === 0) errors.push('Only temporary or hidden files were found in that folder.')
+
+  // counts only for projects that have tracker rows; many small folders are merged so the list stays short
+  const counted: { project: string; label: string; count: number }[] = []
+  for (const [proj, m] of outside) {
+    if (!projects.has(proj)) continue
+    const list = [...m.entries()].sort((a, b) => b[1] - a[1])
+    for (const [label, count] of list.slice(0, 40)) counted.push({ project: proj, label, count })
+    const rest = list.slice(40)
+    if (rest.length) counted.push({ project: proj, label: `Other (${rest.length} more folders)`, count: rest.reduce((n, x) => n + x[1], 0) })
+  }
 
   const payload: ImportPayload = {
     file_name: `Folder: ${root || 'scan'}`,
@@ -147,6 +193,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
     projects: [...projects].map((name) => ({ code: '', name, client: '', category: 'ACTIVE' })),
     statuses: [],
     rows,
+    ...(track ? { counts: counted } : {}),
   }
   const bytes = JSON.stringify(payload).length
   // one request can carry about 6 MB
@@ -158,7 +205,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
     doc_ref: r.doc_ref, title: r.title, revision: r.revision, status: r.status, sub_area: r.sub_area, doc_type: r.doc_type,
   }))
   return {
-    payload, root, projects: [...projects], used: rows.length, ignored,
+    payload, root, projects: [...projects], used: rows.length, ignored, counted, countedTotal,
     byStatus: [...byStatus.entries()].sort((a, b) => b[1] - a[1]), samples, bytes, errors,
   }
 }

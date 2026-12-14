@@ -16,6 +16,7 @@ interface DataCtx {
   dueSoon: number
   links: Map<string, ProjectLinks>
   lastImport: ImportLog | null
+  counts: { project_id: string; label: string; count: number }[]
   all: DocC[] // every document this user may see
   docs: DocC[] // after the Project / Person filter
   summary: ReturnType<typeof summarize>
@@ -41,19 +42,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [dueSoon, setDueSoon] = useState(7)
   const [links, setLinks] = useState<Map<string, ProjectLinks>>(new Map())
   const [lastImport, setLastImport] = useState<ImportLog | null>(null)
+  const [counts, setCounts] = useState<{ project_id: string; label: string; count: number }[]>([])
   const [rawDocs, setRawDocs] = useState<Doc[]>([])
   const [filter, setFilterState] = useState<Filter>({ project: 'All', person: 'All' })
 
   const reload = useCallback(async () => {
     setError(null)
     try {
-      const r = await api<{ projects: Project[]; statuses: Status[]; due_soon_days: number; links: ProjectLinks[]; last_import: ImportLog | null; documents: Doc[] }>('load')
+      const r = await api<{ projects: Project[]; statuses: Status[]; due_soon_days: number; links: ProjectLinks[]; last_import: ImportLog | null; documents: Doc[]; counts?: { project_id: string; label: string; count: number }[] }>('load')
       setProjects(r.projects)
       setStatuses(r.statuses)
       setDueSoon(r.due_soon_days ?? 7)
       setLinks(new Map(r.links.map((x) => [x.project_id, x])))
       setLastImport(r.last_import)
       setRawDocs(r.documents)
+      setCounts(r.counts ?? [])
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -79,7 +82,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider
       value={{
-        loading, error, reload, projects, statuses, dueSoon, links, lastImport, all, docs, summary, people,
+        loading, error, reload, projects, statuses, dueSoon, links, lastImport, counts, all, docs, summary, people,
         filter, setFilter, projectName: (id) => nameById.get(id) ?? '', today,
       }}
     >

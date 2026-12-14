@@ -20,6 +20,8 @@ async function waitUp(url) {
 async function newPage(browser) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 })
   const page = await context.newPage()
+  // the demo data's "overdue" counts depend on today's date: freeze it so the checks do not drift
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
   const errors = []
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !/40\d|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()) })
@@ -197,6 +199,30 @@ async function newPage(browser) {
       await page.click('nav >> text=Documents')
       await page.waitForSelector('td:has-text("DOC-101")')
       check('documents list shows the folder-built rows', await page.isVisible('td:has-text("DOC-101")'))
+    }
+
+    // ---------------- only the "Document Transmittal" folder carries the status; the rest is counted
+    {
+      const fs = require('fs'), os = require('os')
+      const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'trk-')), 'MLFF Control')
+      for (const f of ['Outgoing/NLEX/2. Document Transmittal/Approved/TX-100_RevA_Plan.pdf', 'Outgoing/NLEX/2. Document Transmittal/TX-101_Report.pdf',
+        'Outgoing/NLEX/1. Cover Letters/a.pdf', 'Outgoing/NLEX/1. Cover Letters/b.pdf', 'Incoming/c.pdf']) {
+        fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), 'x')
+      }
+      await page.click('nav >> text=Admin')
+      await page.click('a:has-text("Create tracker")')
+      await page.waitForSelector('text=Create the tracker from a folder')
+      await page.setInputFiles('input[type=file][webkitdirectory]', root)
+      await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
+      check('"Document Transmittal" folder is detected and filled in', (await page.inputValue('input[placeholder^="e.g. Document Transmittal"]')) === 'Document Transmittal')
+      check('3 other files are only counted', await page.isVisible('text=3 other files are only counted'))
+      const t = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
+      check('only the 2 files inside the transmittal folder become rows', t[0] === '2' && t[1] === '2', t.join(','))
+      await page.click('text=Confirm & update the app')
+      await page.waitForSelector('text=Done. 2 added')
+      await page.click('nav >> text=Dashboard')
+      await page.waitForSelector('text=Other files in the folder (counted only): 3')
+      check('dashboard shows the counted-only files', await page.isVisible('text=Outgoing / NLEX'))
     }
 
     // ---------------- project links

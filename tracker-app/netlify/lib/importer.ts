@@ -14,6 +14,8 @@ export interface Data {
   history: HistRec[]
   imports: ImportLog[]
   links: Record<string, ProjectLinks>
+  /** files that are only counted (not tracked), per project id */
+  counts?: Record<string, { label: string; count: number }[]>
 }
 
 export const DEFAULT_STATUSES: Status[] = [
@@ -182,6 +184,18 @@ export function runImport(current: Data, payload: Raw, actor: { name: string }, 
   const removedIds = new Set(removedDocs.map((d) => d.id))
   data.history = history.filter((h) => !removedIds.has(h.doc_id))
   data.documents = [...others, ...docs]
+
+  // files outside the tracker folder: only counted. Replaced for the projects in this scan.
+  if (Array.isArray(payload.counts)) {
+    const counts = data.counts ?? (data.counts = {})
+    for (const pid of touched) delete counts[pid]
+    for (const c of (payload.counts as Raw[]).slice(0, 400)) {
+      const pid = projId.get(s(c.project))
+      const n = Math.floor(Number(c.count))
+      if (!pid || !touched.has(pid) || !Number.isFinite(n) || n < 0) continue
+      ;(counts[pid] ??= []).push({ label: s(c.label).slice(0, 200), count: n })
+    }
+  }
 
   if (haveSt) {
     const inFile = new Set(fileSt.map((x) => x.name))

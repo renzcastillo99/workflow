@@ -21,8 +21,12 @@ export function LinkButtons({ projectId }: { projectId: string }) {
 }
 
 export default function Dashboard() {
-  const { summary: s, projects, links, filter, dueSoon } = useData()
+  const { summary: s, projects, links, filter, dueSoon, counts } = useData()
   const [open, setOpen] = useState<DocC | null>(null)
+  const sums = new Map<string, number>()
+  for (const c of counts) if (filter.project === 'All' || c.project_id === filter.project) sums.set(c.label, (sums.get(c.label) ?? 0) + c.count)
+  const shown = [...sums.entries()].sort((a, b) => b[1] - a[1])
+  const shownTotal = shown.reduce((n, x) => n + x[1], 0)
   const withLinks = projects.filter((p) => links.get(p.id)?.excel_url || links.get(p.id)?.folder_url)
   return (
     <div className="space-y-4">
@@ -55,6 +59,17 @@ export default function Dashboard() {
       <Card title={<span className="text-red-600">TOP OVERDUE ITEMS (most days late first)</span>}>
         <DocTable rows={s.overdueList} mode="overdue" limit={10} onOpen={setOpen} showProject />
       </Card>
+
+      {shown.length > 0 && (
+        <Card title={`Other files in the folder (counted only): ${shownTotal.toLocaleString()}`}>
+          <p className="mb-2 text-xs text-slate-500">These files are outside the folder that carries the document status, so they are only counted.</p>
+          <ul className="grid gap-x-6 sm:grid-cols-2">
+            {shown.map(([label, n]) => (
+              <li key={label} className="flex justify-between border-b py-1 text-sm"><span className="truncate pr-2">{label}</span><b>{n.toLocaleString()}</b></li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Card title="Excel files & folders">
         {withLinks.length === 0 ? (

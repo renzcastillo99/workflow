@@ -146,6 +146,7 @@ export async function handle(req: Request, store: Store, env: Env, now: Date = n
         projects, links, statuses: d.statuses, due_soon_days: d.due_soon_days,
         documents: d.documents.filter((x) => ids.has(x.project_id)).sort((a, b) => a.sort_order - b.sort_order).map(({ row_key: _k, ...doc }) => doc),
         last_import: d.imports[0] ?? null,
+        counts: Object.entries(d.counts ?? {}).filter(([pid]) => ids.has(pid)).flatMap(([project_id, list]) => list.map((c) => ({ project_id, ...c }))),
       })
     }
 
@@ -267,6 +268,7 @@ export async function handle(req: Request, store: Store, env: Env, now: Date = n
       }
       d.projects = d.projects.filter((p) => p.id !== id)
       delete d.links[id]
+      if (d.counts) delete d.counts[id]
       for (const u of users) u.projects = u.projects.filter((p) => p !== id)
       saveUsers(); await flush()
       await store.set('data', d)

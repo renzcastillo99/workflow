@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrackerFromFiles, folderStatus, readFileName, type ScannedFile } from './foldertracker'
+import { buildTrackerFromFiles, detectTrackFolder, folderStatus, readFileName, type ScannedFile } from './foldertracker'
 
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime()
 const f = (path: string, modified = at(2026, 3, 5)): ScannedFile => ({ path, size: 100, modified })
@@ -86,5 +86,52 @@ describe('buildTrackerFromFiles', () => {
     const b = buildTrackerFromFiles([f('P/Approved/Design/DOC-001_Layout.pdf')])
     const second = runImport(first.data, b.payload as never, { name: 'T' }, new Date('2026-05-02'), () => 'id2')
     expect(second.ok && second.summary.status_changes).toBe(1)
+  })
+})
+
+describe('only the Document Transmittal folder carries the status; other files are counted', () => {
+  const T = 'MLFF/C_DOCUMENT_CONTROL/C04_TRANSMITTALS/04_Outgoing/NLEX'
+  const files = [
+    f(`${T}/2. Document Transmittal/Approved/EHSS/MLFF-EGIS-001_RevA_Plan.pdf`),
+    f(`${T}/2. Document Transmittal/Submitted/MLFF-EGIS-002_Report.pdf`),
+    f(`${T}/2. Document Transmittal/Not Approved/Letter.pdf`),
+    f(`${T}/1. Cover Letters/Letter 1.pdf`),
+    f(`${T}/1. Cover Letters/Letter 2.pdf`),
+    f(`${T}/3. Drafts/Approved/Draft.pdf`),
+    f('MLFF/C_DOCUMENT_CONTROL/C05_Other/x.pdf'),
+  ]
+  it('detects the folder name', () => {
+    expect(detectTrackFolder(files)).toBe('Document Transmittal')
+    expect(detectTrackFolder([f('A/B/c.pdf')])).toBe('')
+  })
+  it('tracks only files inside it, counts the rest, ignores numbering in the name', () => {
+    const r = buildTrackerFromFiles(files, { trackFolder: 'document transmittal' })
+    expect(r.errors).toEqual([])
+    expect(r.used).toBe(3)
+    expect(r.countedTotal).toBe(4)
+    const by = (ref: string) => r.payload.rows.find((x) => x.doc_ref === ref)!
+    expect(by('MLFF-EGIS-001')).toMatchObject({ status: 'Approved', sub_area: 'EHSS', revision: 'A' })
+    expect(by('MLFF-EGIS-002').status).toBe('Submitted')
+    expect(by('Letter').status).toBe('Not approved')
+    // an "Approved" folder OUTSIDE the transmittal folder gives no status: the file is only counted
+    expect(r.payload.rows.some((x) => x.doc_ref === 'Draft')).toBe(false)
+    const labels = Object.fromEntries(r.counted.map((c) => [c.label, c.count]))
+    expect(labels['C_DOCUMENT_CONTROL / C04_TRANSMITTALS']).toBe(3)
+    expect(labels['C_DOCUMENT_CONTROL / C05_Other']).toBe(1)
+    expect(r.payload.counts).toEqual(r.counted)
+  })
+  it('errors with a clear message when no file is inside such a folder', () => {
+    expect(buildTrackerFromFiles(files, { trackFolder: 'Nonexistent' }).errors[0]).toMatch(/None of the 7 files/)
+  })
+  it('counts are stored per project, replaced on rescan, and hidden from users without access', async () => {
+    const { runImport, emptyData } = await import('../../netlify/lib/importer')
+    const a = buildTrackerFromFiles(files, { trackFolder: 'Document Transmittal' })
+    const first = runImport(emptyData(), a.payload as never, { name: 'T' }, new Date('2026-05-01'), () => 'pid')
+    if (!first.ok) throw new Error('import failed')
+    expect(first.data.counts!.pid.reduce((n, c) => n + c.count, 0)).toBe(4)
+    const b = buildTrackerFromFiles(files.slice(0, 4), { trackFolder: 'Document Transmittal' })
+    const second = runImport(first.data, b.payload as never, { name: 'T' }, new Date('2026-05-02'), () => 'pid2')
+    if (!second.ok) throw new Error('import failed')
+    expect(second.data.counts!.pid.reduce((n, c) => n + c.count, 0)).toBe(1)
   })
 })
