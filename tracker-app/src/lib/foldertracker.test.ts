@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrackerFromFiles, detectTrackFolder, folderStatus, readFileName, type ScannedFile } from './foldertracker'
+import { buildTrackerFromFiles, detectTrackFolder, folderStatus, parseStatusRules, statusOfName, readFileName, type ScannedFile } from './foldertracker'
 
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime()
 const f = (path: string, modified = at(2026, 3, 5)): ScannedFile => ({ path, size: 100, modified })
@@ -152,5 +152,41 @@ describe('only the Document Transmittal folder carries the status; other files a
     const second = runImport(first.data, b.payload as never, { name: 'T' }, new Date('2026-05-02'), () => 'pid2')
     if (!second.ok) throw new Error('import failed')
     expect(second.data.counts!.pid.reduce((n, c) => n + c.count, 0)).toBe(1)
+  })
+})
+
+describe('status from the file name and from your own rules', () => {
+  const T = 'MLFF/Out/NLEX/2. Document Transmittal'
+  it('reads built-in status words in the file name, also with underscores', () => {
+    const r = buildTrackerFromFiles([
+      f(`${T}/MLFF-EGIS-001_Plan_Approved.pdf`), f(`${T}/MLFF-EGIS-002_Plan_Not_Approved.pdf`), f(`${T}/MLFF-EGIS-003_Plan.pdf`),
+      f(`${T}/Approved/MLFF-EGIS-004_Plan.pdf`),
+    ], { trackFolder: 'Document Transmittal' })
+    const st = (ref: string) => r.payload.rows.find((x) => x.doc_ref === ref)!.status
+    expect(st('MLFF-EGIS-001')).toBe('Approved')
+    expect(st('MLFF-EGIS-002')).toBe('Not approved')
+    expect(st('MLFF-EGIS-003')).toBe('Submitted')
+    expect(st('MLFF-EGIS-004')).toBe('Approved')
+  })
+  it('the file name can be switched off', () => {
+    const r = buildTrackerFromFiles([f(`${T}/DOC-001_Plan_Approved.pdf`)], { trackFolder: 'Document Transmittal', statusFromName: false })
+    expect(r.payload.rows[0].status).toBe('Submitted')
+  })
+  it('own rules win, match whole words only, and work in folder names', () => {
+    const { rules, bad } = parseStatusRules('AWC = Approved with comments\n# a comment\nreturned -> Not approved\nbroken line\n')
+    expect(bad).toEqual(['broken line'])
+    expect(statusOfName('Plan_AWC_RevA', rules)).toBe('Approved with comments')
+    expect(statusOfName('Awcraft plan', rules)).toBeNull()
+    const r = buildTrackerFromFiles([f(`${T}/DOC-010_Plan_AWC.pdf`), f(`${T}/Returned/DOC-011_Plan.pdf`), f(`${T}/DOC-012_Approved_AWC.pdf`)], { trackFolder: 'Document Transmittal', statusRules: rules })
+    const st = (ref: string) => r.payload.rows.find((x) => x.doc_ref === ref)!.status
+    expect(st('DOC-010')).toBe('Approved with comments')
+    expect(st('DOC-011')).toBe('Not approved')
+    expect(st('DOC-012')).toBe('Approved with comments') // your rule beats the built-in word
+    expect(r.payload.rows.find((x) => x.doc_ref === 'DOC-011')!.sub_area).toBe('') // "Returned" is a status folder, not an area
+  })
+  it('lists the most common words to help writing rules', () => {
+    const r = buildTrackerFromFiles([f(`${T}/A-1_Layout_Rejected.pdf`), f(`${T}/A-2_Layout_Rejected.pdf`), f(`${T}/A-3_Cable.pdf`)], { trackFolder: 'Document Transmittal' })
+    expect(r.commonWords[0]).toEqual(['layout', 2])
+    expect(r.commonWords.map((w) => w[0])).toContain('rejected')
   })
 })

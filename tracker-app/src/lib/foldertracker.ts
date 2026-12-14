@@ -15,6 +15,38 @@ export interface BuildOptions {
    * "Document Transmittal"). Every other file is only COUNTED. Empty = every file is a tracker row.
    */
   trackFolder?: string
+  /** your own rules, checked first: if the keyword appears in a file or folder name, the file gets that status */
+  statusRules?: StatusRule[]
+  /** also read the status from the FILE name (for example "..._Approved.pdf"). Default: yes */
+  statusFromName?: boolean
+}
+
+export interface StatusRule { keyword: string; status: string }
+
+/** "AWC = Approved with comments", one per line. Lines that cannot be read are returned in `bad`. */
+export function parseStatusRules(text: string): { rules: StatusRule[]; bad: string[] } {
+  const rules: StatusRule[] = []
+  const bad: string[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const m = /^(.+?)\s*(?:=>|->|=|:)\s*(.+)$/.exec(line)
+    if (!m || !m[1].trim() || !m[2].trim()) { bad.push(line); continue }
+    rules.push({ keyword: m[1].trim(), status: m[2].trim().slice(0, 60) })
+  }
+  return { rules, bad }
+}
+
+const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
+/** does the keyword appear in the text as a whole word / phrase? ("AWC" is found in "Plan_AWC_RevA", not in "Awcraft") */
+const hasWord = (text: string, keyword: string) => {
+  const k = words(keyword)
+  return k.trim() !== '' && words(text).includes(k)
+}
+/** the status a name stands for: your rules first, then the built-in folder words */
+export function statusOfName(text: string, rules: StatusRule[], builtin = true): string | null {
+  for (const r of rules) if (hasWord(text, r.keyword)) return r.status
+  return builtin ? folderStatus(text) : null
 }
 
 /** "2. Document Transmittal" and "document   transmittal" are the same folder name */
@@ -54,6 +86,8 @@ export interface BuildResult {
   counted: { project: string; label: string; count: number }[]
   countedTotal: number
   byStatus: [string, number][]
+  /** most common words in the names inside the status folder: helps to write status rules */
+  commonWords: [string, number][]
   samples: Sample[]
   /** rough size of what will be sent to the server */
   bytes: number
@@ -70,12 +104,13 @@ const STATUS_FOLDERS: [RegExp, string][] = [
 export const DEFAULT_FILE_STATUS = 'Submitted'
 /** the status a folder name stands for, or null when it is an ordinary folder */
 export function folderStatus(folder: string): string | null {
-  const f = folder.trim()
+  const f = folder.replace(/_/g, ' ').trim()
   for (const [re, status] of STATUS_FOLDERS) if (re.test(f)) return status
   return null
 }
 
 // ---- reading a file name -------------------------------------------------------------------
+const WORD_STOP = new Set(['the', 'and', 'for', 'pdf', 'docx', 'xlsx', 'doc', 'rev', 'revision', 'copy', 'scan', 'scanned', 'final', 'signed'])
 const stemOf = (name: string) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '')
 const extOf = (name: string) => (/\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1] ?? '').toUpperCase()
 /** "01_Pre Award" → "Pre Award" */
@@ -137,6 +172,9 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   let ignoredInside = 0
   let countedTotal = 0
   const trackedFolders = new Map<string, number>()
+  const rules = opts.statusRules ?? []
+  const fromName = opts.statusFromName !== false
+  const wordCount = new Map<string, number>()
   const log: BuildResult['log'] = []
 
   for (const f of sorted) {
@@ -175,12 +213,20 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
     }
 
     // status: nearest folder with a status meaning wins; those folders are not "areas"
+    // order: the file name, then the nearest folder, then the folders above it
     let status = DEFAULT_FILE_STATUS
-    for (let i = inside.length - 1; i >= 0; i--) {
-      const s = folderStatus(inside[i])
-      if (s) { status = s; break }
+    const fromFile = statusOfName(stemOf(name), rules, fromName)
+    if (fromFile) status = fromFile
+    else {
+      for (let i = inside.length - 1; i >= 0; i--) {
+        const s = statusOfName(inside[i], rules)
+        if (s) { status = s; break }
+      }
     }
-    const areas = inside.filter((x) => !folderStatus(x)).map(cleanFolder).filter(Boolean)
+    const areas = inside.filter((x) => !statusOfName(x, rules)).map(cleanFolder).filter(Boolean)
+    for (const w of new Set([...words(stemOf(name)).split(' '), ...inside.flatMap((x) => words(x).split(' '))])) {
+      if (w.length >= 3 && !/\d/.test(w) && !WORD_STOP.has(w)) wordCount.set(w, (wordCount.get(w) ?? 0) + 1)
+    }
     const { doc_ref, title, revision } = readFileName(name)
 
     rows.push({
@@ -247,6 +293,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   }))
   return {
     payload, root, projects: [...projects], used: rows.length, ignored, counted, countedTotal,
+    commonWords: [...wordCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30),
     tree, byExt: [...ext.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12), log,
     total: sorted.length, ignoredInside, insideTotal: track ? rows.length + ignoredInside : null,
     trackedFolders: [...trackedFolders.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12),

@@ -217,6 +217,12 @@ async function newPage(browser) {
       await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
       check('"Document Transmittal" folder is detected and filled in', (await page.inputValue('input[placeholder^="e.g. Document Transmittal"]')) === 'Document Transmittal')
       const body2 = await page.innerText('body')
+      // status from the FILE name and from the admin's own rules
+      await page.fill('textarea', 'TX-101 = Approved with comments')
+      await page.click('button:has-text("Update preview")')
+      await page.waitForSelector('text=Approved with comments 1')
+      await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 }) // the preview is rebuilt
+      check('own status rule is applied (status counted in step 3)', /Step 3 · Status of the tracked files:[^\n]*Approved with comments 1/.test(await page.innerText('body')))
       check('folder tree + CSV download are offered', (await page.isVisible('text=Folder tree with file counts')) && (await page.isVisible('text=Download the full file list (CSV)')))
       check('step 1 = 5 files, step 2 = 2 inside Document Transmittal, 3 only counted', /Step 1 · All files in “MLFF Control”: 5/.test(body2) && /Step 2 · Files inside “Document Transmittal” \(all its subfolders\): 2/.test(body2) && /Outside it: 3 file\(s\) are only counted/.test(body2))
       const t = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))

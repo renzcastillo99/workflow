@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { parseTrackerFile, type ImportPayload, type ParseResult } from '../lib/excel'
-import { buildTrackerFromFiles, detectTrackFolder, type BuildResult, type ScannedFile } from '../lib/foldertracker'
+import { buildTrackerFromFiles, detectTrackFolder, parseStatusRules, type BuildResult, type ScannedFile } from '../lib/foldertracker'
 import { useData } from '../lib/data'
 import { fmtDateTime } from '../lib/format'
 import { btn2Cls, btnCls, Card, inputCls, Notice } from '../components/ui'
@@ -29,6 +29,8 @@ export default function ImportTab() {
   const [folderProject, setFolderProject] = useState('')
   const [perSub, setPerSub] = useState(false)
   const [trackFolder, setTrackFolder] = useState('')
+  const [rulesText, setRulesText] = useState(() => { try { return localStorage.getItem('status_rules') ?? '' } catch { return '' } })
+  const [fromName, setFromName] = useState(true)
   const [built, setBuilt] = useState<BuildResult | null>(null)
 
   useEffect(() => {
@@ -63,11 +65,16 @@ export default function ImportTab() {
     await buildFolder(files, root, false, track)
   }
 
+  const rebuild = () => scan && void buildFolder(scan.files, folderProject.trim(), perSub, trackFolder)
+
   /** turn the files into tracker rows, then ask the server for a preview (nothing is saved yet) */
   async function buildFolder(files: ScannedFile[], project: string, perSubfolder: boolean, track: string) {
     setBusy(true); setErrors([]); setPreview(null); setPayload(null); setWarnings([])
     try {
-      const res = buildTrackerFromFiles(files, { project, perSubfolder, trackFolder: track.trim() })
+      try { localStorage.setItem('status_rules', rulesText) } catch { /* ignore */ }
+      const { rules, bad } = parseStatusRules(rulesText)
+      const res = buildTrackerFromFiles(files, { project, perSubfolder, trackFolder: track.trim(), statusRules: rules, statusFromName: fromName })
+      if (bad.length) setWarnings([`${bad.length} status rule line(s) could not be read and were ignored (write them like  AWC = Approved with comments): ${bad.slice(0, 3).join(' | ')}`])
       setBuilt(res)
       if (res.errors.length) return setErrors(res.errors)
       const data = await api<Preview & { ok: boolean; errors?: string[] }>('import', { payload: res.payload, dry_run: true })
@@ -228,12 +235,22 @@ export default function ImportTab() {
                 <input className={inputCls} value={folderProject} disabled={perSub} onChange={(e) => setFolderProject(e.target.value)} />
               </div>
               <label className="flex items-center gap-2 pb-1.5 text-sm"><input type="checkbox" checked={perSub} onChange={(e) => setPerSub(e.target.checked)} /> Each subfolder is a separate project</label>
-              <button className={btn2Cls} disabled={busy || (!perSub && !folderProject.trim())} onClick={() => void buildFolder(scan.files, folderProject.trim(), perSub, trackFolder)}>Update preview</button>
+              <button className={btn2Cls} disabled={busy || (!perSub && !folderProject.trim())} onClick={rebuild}>Update preview</button>
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">Folder that carries the status (optional)</label>
               <input className={inputCls} value={trackFolder} placeholder="e.g. Document Transmittal" onChange={(e) => setTrackFolder(e.target.value)} />
               <p className="mt-1 text-xs text-slate-500">Only files inside a folder with this name are tracked. Files elsewhere are just counted. Empty = track every file. The number in front (“2. ”) does not matter.</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Status rules (optional): one per line, <code>word = Status</code></label>
+              <textarea className={`${inputCls} font-mono text-xs`} rows={4} value={rulesText} onChange={(e) => setRulesText(e.target.value)}
+                placeholder={'AWC = Approved with comments\nreturned = Not approved\nfor approval = Submitted'} />
+              <label className="mt-1 flex items-center gap-2 text-xs"><input type="checkbox" checked={fromName} onChange={(e) => setFromName(e.target.checked)} /> Also read the status from the <b>file name</b> (for example “…_Approved.pdf”), not only from the folders</label>
+              <p className="mt-1 text-xs text-slate-500">If the word appears in a file or folder name, the file gets that status (your rules first, then the built-in words Approved / Not approved / Cancelled…). Click <b>Update preview</b> to apply. Any file without a match is “Submitted”.</p>
+              {built && built.commonWords.length > 0 && (
+                <p className="mt-1 text-xs text-slate-600">Common words in the names inside the status folder (to help you write rules): {built.commonWords.map(([w, n]) => `${w} ${n}`).join(' · ')}</p>
+              )}
             </div>
             <p className="text-xs text-slate-500">Use the same project name every time you scan this project, so it updates the same project.</p>
             {built && built.samples.length > 0 && (
