@@ -166,7 +166,36 @@ export default function ImportTab() {
 
         {scan && (
           <div className="mt-4 space-y-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
-            <p><b>{scan.files.length.toLocaleString()}</b> files found in “{scan.root}”{built ? <> · <b>{built.used.toLocaleString()}</b> become tracker rows{built.ignored > 0 && <>, {built.ignored} temporary/hidden skipped</>}</> : null}.</p>
+            {built && (
+              <ol className="space-y-2 rounded border border-slate-200 bg-white p-3">
+                <li>
+                  <b>Step 1 · All files in “{scan.root}”:</b> <span className="text-lg font-bold text-navy">{built.total.toLocaleString()}</span>
+                  <span className="ml-1 text-xs text-slate-500">(every file in every subfolder{built.ignored > 0 ? `, including ${built.ignored.toLocaleString()} temporary/hidden file(s) that are skipped` : ''})</span>
+                </li>
+                <li>
+                  {built.insideTotal !== null ? (
+                    <>
+                      <b>Step 2 · Files inside “{trackFolder.trim()}” (all its subfolders):</b> <span className="text-lg font-bold text-navy">{built.insideTotal.toLocaleString()}</span>
+                      <span className="ml-1 text-xs text-slate-500">→ {built.used.toLocaleString()} tracked{built.ignoredInside > 0 ? `, ${built.ignoredInside} skipped (temporary/hidden)` : ''}</span>
+                      {built.trackedFolders.length > 0 && (
+                        <ul className="mt-1 list-disc pl-5 text-xs text-slate-600">
+                          {built.trackedFolders.slice(0, 6).map(([path, n]) => <li key={path}>{path}: <b>{n.toLocaleString()}</b></li>)}
+                          {built.trackedFolders.length > 6 && <li>…and {built.trackedFolders.length - 6} more folder(s) with this name</li>}
+                        </ul>
+                      )}
+                      <p className="mt-1 text-xs text-slate-600">Outside it: <b>{built.countedTotal.toLocaleString()}</b> file(s) are only counted{built.counted.length > 0 ? ` (${built.counted.slice(0, 5).map((c) => `${c.label} ${c.count.toLocaleString()}`).join(' · ')}${built.counted.length > 5 ? ' …' : ''})` : ''}.</p>
+                    </>
+                  ) : (
+                    <><b>Step 2 · No status folder set:</b> every file is tracked (<b>{built.used.toLocaleString()}</b>). Type the folder name below (for example <i>Document Transmittal</i>) to track only that folder.</>
+                  )}
+                </li>
+                <li>
+                  <b>Step 3 · Status of the tracked files:</b>{' '}
+                  {built.byStatus.length === 0 ? '–' : built.byStatus.map(([n, c]) => `${n} ${c.toLocaleString()}`).join(' · ')}
+                </li>
+                <li className="text-xs text-slate-500">Check: {built.used.toLocaleString()} tracked + {built.countedTotal.toLocaleString()} counted only + {built.ignored.toLocaleString()} skipped = {(built.used + built.countedTotal + built.ignored).toLocaleString()} {built.used + built.countedTotal + built.ignored === built.total ? '✓ matches Step 1' : '✗ does not match Step 1'}</li>
+              </ol>
+            )}
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[14rem] flex-1">
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Project name</label>
@@ -180,13 +209,7 @@ export default function ImportTab() {
               <input className={inputCls} value={trackFolder} placeholder="e.g. Document Transmittal" onChange={(e) => setTrackFolder(e.target.value)} />
               <p className="mt-1 text-xs text-slate-500">Only files inside a folder with this name are tracked. Files elsewhere are just counted. Empty = track every file. The number in front (“2. ”) does not matter.</p>
             </div>
-            {built && built.countedTotal > 0 && (
-              <p className="text-xs text-slate-600"><b>{built.countedTotal.toLocaleString()}</b> other files are only counted: {built.counted.slice(0, 6).map((c) => `${c.label} ${c.count.toLocaleString()}`).join(' · ')}{built.counted.length > 6 ? ' …' : ''}</p>
-            )}
             <p className="text-xs text-slate-500">Use the same project name every time you scan this project, so it updates the same project.</p>
-            {built && built.byStatus.length > 0 && (
-              <p className="text-xs text-slate-600">By status: {built.byStatus.map(([n, c]) => `${n} ${c.toLocaleString()}`).join(' · ')}</p>
-            )}
             {built && built.samples.length > 0 && (
               <details className="text-xs text-slate-600">
                 <summary className="cursor-pointer">Check how the first files were read</summary>

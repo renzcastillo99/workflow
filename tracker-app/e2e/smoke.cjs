@@ -180,7 +180,8 @@ async function newPage(browser) {
       await page.waitForSelector('text=Create the tracker from a folder')
       await page.setInputFiles('input[type=file][webkitdirectory]', root)
       await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
-      check('folder scan: 3 become rows, 1 temp file skipped', (await page.isVisible('text=become tracker rows')) && (await page.isVisible('text=1 temporary/hidden skipped')))
+      const body1 = await page.innerText('body')
+      check('folder scan: step 1 counts all 4 files, 1 temp file skipped, totals match', /Step 1 · All files in “Scan Docs”: 4/.test(body1) && /1 temporary\/hidden file\(s\) that are skipped/.test(body1) && body1.includes('✓ matches Step 1'))
       check('folder scan: status counted from folders', /Submitted 1/.test(await page.innerText('body')) && /Approved 1/.test(await page.innerText('body')) && /Not approved 1/.test(await page.innerText('body')))
       const t1 = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
       check('folder preview: 3 rows, 3 new', t1[0] === '3' && t1[1] === '3', t1.join(','))
@@ -215,7 +216,8 @@ async function newPage(browser) {
       await page.setInputFiles('input[type=file][webkitdirectory]', root)
       await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
       check('"Document Transmittal" folder is detected and filled in', (await page.inputValue('input[placeholder^="e.g. Document Transmittal"]')) === 'Document Transmittal')
-      check('3 other files are only counted', await page.isVisible('text=3 other files are only counted'))
+      const body2 = await page.innerText('body')
+      check('step 1 = 5 files, step 2 = 2 inside Document Transmittal, 3 only counted', /Step 1 · All files in “MLFF Control”: 5/.test(body2) && /Step 2 · Files inside “Document Transmittal” \(all its subfolders\): 2/.test(body2) && /Outside it: 3 file\(s\) are only counted/.test(body2))
       const t = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
       check('only the 2 files inside the transmittal folder become rows', t[0] === '2' && t[1] === '2', t.join(','))
       await page.click('text=Confirm & update the app')
@@ -223,6 +225,9 @@ async function newPage(browser) {
       await page.click('nav >> text=Dashboard')
       await page.waitForSelector('text=Other files in the folder (counted only): 3')
       check('dashboard shows the counted-only files', await page.isVisible('text=Outgoing / NLEX'))
+      check('dashboard has the status x discipline table', await page.isVisible('text=Number of documents by status and discipline'))
+      await page.selectOption('#matrix-by', 'doc_type')
+      check('the table can be grouped by document type', await page.isVisible('th:has-text("Document type")'))
     }
 
     // ---------------- project links

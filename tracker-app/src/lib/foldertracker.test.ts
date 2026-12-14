@@ -120,6 +120,17 @@ describe('only the Document Transmittal folder carries the status; other files a
     expect(labels['C_DOCUMENT_CONTROL / C05_Other']).toBe(1)
     expect(r.payload.counts).toEqual(r.counted)
   })
+  it('reports every step so the numbers can be checked: total = tracked + counted only + skipped', () => {
+    const more = [...files, f(`${T}/2. Document Transmittal/Approved/Thumbs.db`), f(`${T}/1. Cover Letters/~$x.docx`)]
+    const r = buildTrackerFromFiles(more, { trackFolder: 'Document Transmittal' })
+    expect(r.total).toBe(9) // step 1: every file
+    expect(r.insideTotal).toBe(4) // step 2: 3 tracked + 1 temp file inside the transmittal folder
+    expect(r.ignoredInside).toBe(1)
+    expect(r.used + r.countedTotal + r.ignored).toBe(r.total)
+    expect(r.trackedFolders).toEqual([['C_DOCUMENT_CONTROL / C04_TRANSMITTALS / 04_Outgoing / NLEX / 2. Document Transmittal', 3]])
+    expect(Object.fromEntries(r.byStatus)).toEqual({ Approved: 1, Submitted: 1, 'Not approved': 1 })
+    expect(buildTrackerFromFiles(files).insideTotal).toBeNull() // without a status folder there is no step 2 subset
+  })
   it('errors with a clear message when no file is inside such a folder', () => {
     expect(buildTrackerFromFiles(files, { trackFolder: 'Nonexistent' }).errors[0]).toMatch(/None of the 7 files/)
   })

@@ -37,6 +37,14 @@ export interface BuildResult {
   /** files turned into tracker rows / files left out (temp files, hidden files) */
   used: number
   ignored: number
+  /** step 1: EVERY file in the chosen folder (tracked + counted + skipped) */
+  total: number
+  /** step 2: files inside the status folder (with all subfolders), temporary files included; null when no status folder is set */
+  insideTotal: number | null
+  /** of the skipped temporary/hidden files, how many are inside the status folder */
+  ignoredInside: number
+  /** the folders that matched the status folder name, with the tracked files in each */
+  trackedFolders: [string, number][]
   /** files outside the tracker folder: only counted (by folder) */
   counted: { project: string; label: string; count: number }[]
   countedTotal: number
@@ -121,26 +129,31 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   const outside = new Map<string, Map<string, number>>() // project -> folder label -> files
   const track = normFolder(opts.trackFolder ?? '')
   let ignored = 0
+  let ignoredInside = 0
   let countedTotal = 0
+  const trackedFolders = new Map<string, number>()
 
   for (const f of sorted) {
     const parts = f.path.split('/').filter(Boolean)
     const name = parts[parts.length - 1] ?? ''
-    if (!name || name.startsWith('.') || JUNK.test(name)) { ignored++; continue }
     const folders = parts.slice(0, -1) // the first one is the chosen folder itself
+    const base = opts.perSubfolder ? 2 : 1 // folders above this are the chosen folder (and the project folder)
+
+    // where is the status folder in this path? (-1 = the file is outside it)
+    let at = -1
+    if (track) for (let i = base; i < folders.length; i++) if (normFolder(folders[i]).includes(track)) { at = i; break }
+    const isInside = !track || at >= 0
+
+    if (!name || name.startsWith('.') || JUNK.test(name)) { ignored++; if (track && isInside) ignoredInside++; continue }
 
     let project: string
-    let inside: string[]
-    const base = opts.perSubfolder ? 2 : 1 // folders above this are the chosen folder (and the project folder)
     if (opts.perSubfolder) project = folders.length >= 2 ? folders[1] : folders[0] ?? root
     else project = typed || folders[0] || root
     if (!project) project = 'Documents'
-    inside = folders.slice(base)
+    let inside = folders.slice(base)
 
     if (track) {
-      // only files inside the tracker folder are tracked; the folders below it are used for status / areas
-      let at = -1
-      for (let i = base; i < folders.length; i++) if (normFolder(folders[i]).includes(track)) { at = i; break }
+      // only files inside the status folder are tracked; the folders below it are used for status / areas
       if (at < 0) {
         const label = folders.slice(base, base + 2).join(' / ') || '(main folder)'
         const m = outside.get(project) ?? new Map<string, number>()
@@ -150,6 +163,8 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
         continue
       }
       inside = folders.slice(at + 1)
+      const key = folders.slice(base, at + 1).join(' / ')
+      trackedFolders.set(key, (trackedFolders.get(key) ?? 0) + 1)
     }
 
     // status: nearest folder with a status meaning wins; those folders are not "areas"
@@ -206,6 +221,8 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   }))
   return {
     payload, root, projects: [...projects], used: rows.length, ignored, counted, countedTotal,
+    total: sorted.length, ignoredInside, insideTotal: track ? rows.length + ignoredInside : null,
+    trackedFolders: [...trackedFolders.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12),
     byStatus: [...byStatus.entries()].sort((a, b) => b[1] - a[1]), samples, bytes, errors,
   }
 }

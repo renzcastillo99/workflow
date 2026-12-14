@@ -6,6 +6,7 @@ import FilterBar from '../components/FilterBar'
 import DocTable from '../components/DocTables'
 import DocDrawer from '../components/DocDrawer'
 import type { DocC } from '../lib/logic'
+import { statusMatrix, type GroupBy } from '../lib/matrix'
 
 export function LinkButtons({ projectId }: { projectId: string }) {
   const { links } = useData()
@@ -21,7 +22,10 @@ export function LinkButtons({ projectId }: { projectId: string }) {
 }
 
 export default function Dashboard() {
-  const { summary: s, projects, links, filter, dueSoon, counts } = useData()
+  const { summary: s, projects, links, filter, dueSoon, counts, docs, statuses } = useData()
+  const [by, setBy] = useState<GroupBy>('sub_area')
+  const matrix = statusMatrix(docs, statuses, by)
+  const maxCell = Math.max(1, ...matrix.rows.flatMap((r) => r.counts))
   const [open, setOpen] = useState<DocC | null>(null)
   const sums = new Map<string, number>()
   for (const c of counts) if (filter.project === 'All' || c.project_id === filter.project) sums.set(c.label, (sums.get(c.label) ?? 0) + c.count)
@@ -58,6 +62,48 @@ export default function Dashboard() {
 
       <Card title={<span className="text-red-600">TOP OVERDUE ITEMS (most days late first)</span>}>
         <DocTable rows={s.overdueList} mode="overdue" limit={10} onOpen={setOpen} showProject />
+      </Card>
+
+      <Card title="Number of documents by status and discipline">
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+          <label className="font-semibold text-slate-600" htmlFor="matrix-by">Rows:</label>
+          <select id="matrix-by" className="rounded border border-slate-300 bg-white px-2 py-1 text-sm" value={by} onChange={(e) => setBy(e.target.value as GroupBy)}>
+            <option value="sub_area">Discipline / sub-area</option>
+            <option value="doc_type">Document type</option>
+          </select>
+          <span className="text-xs text-slate-500">Follows the Project / Person filter above.</span>
+        </div>
+        {matrix.rows.length === 0 ? <p className="text-sm text-slate-500">No documents yet.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[32rem] border-collapse text-sm">
+              <thead>
+                <tr className="bg-navy text-white">
+                  <th className="p-1.5 text-left">{by === 'sub_area' ? 'Discipline' : 'Document type'}</th>
+                  {matrix.columns.map((c) => <th key={c} className="p-1.5 text-center text-xs">{c}</th>)}
+                  <th className="p-1.5 text-center">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {matrix.rows.map((r) => (
+                  <tr key={r.label} className="border-b">
+                    <td className="p-1.5 font-semibold">{r.label}</td>
+                    {r.counts.map((n, i) => (
+                      <td key={i} className="p-1.5 text-center" style={n ? { background: `rgba(30,58,95,${0.08 + 0.45 * (n / maxCell)})`, color: n / maxCell > 0.6 ? '#fff' : undefined } : undefined}>
+                        {n || <span className="text-slate-300">·</span>}
+                      </td>
+                    ))}
+                    <td className="bg-slate-100 p-1.5 text-center font-bold">{r.total}</td>
+                  </tr>
+                ))}
+                <tr className="bg-slate-100 font-bold">
+                  <td className="p-1.5">Total</td>
+                  {matrix.totals.map((n, i) => <td key={i} className="p-1.5 text-center">{n}</td>)}
+                  <td className="p-1.5 text-center">{matrix.grand}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
       {shown.length > 0 && (
