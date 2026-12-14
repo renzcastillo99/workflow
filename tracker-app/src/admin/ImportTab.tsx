@@ -105,6 +105,18 @@ export default function ImportTab() {
     }
   }
 
+  /** the full list of what the scan saw, so it can be compared with Windows Explorer (opens in Excel) */
+  function downloadScan() {
+    if (!built) return
+    const q = (v: string) => `"${v.replace(/"/g, '""')}"`
+    const csv = ['Path,Size (bytes),Last modified,Result,Status', ...built.log.map((r) => [q(r.path), r.size, r.modified ?? '', r.result, q(r.status)].join(','))].join('\r\n')
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }))
+    a.download = `scan-${built.root || 'folder'}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
   async function wipe() {
     const typed = window.prompt('This deletes ALL projects, documents, status history and upload history from the app. Users and logins are kept. Your real files are not touched.\n\nType DELETE to confirm.')
     if (typed === null) return
@@ -192,6 +204,20 @@ export default function ImportTab() {
                 <li>
                   <b>Step 3 · Status of the tracked files:</b>{' '}
                   {built.byStatus.length === 0 ? '–' : built.byStatus.map(([n, c]) => `${n} ${c.toLocaleString()}`).join(' · ')}
+                </li>
+                <li className="text-xs">
+                  <details>
+                    <summary className="cursor-pointer text-slate-600">Folder tree with file counts (compare with Windows Explorer)</summary>
+                    <ul className="mt-1 max-h-72 overflow-auto rounded bg-slate-50 p-2 font-mono text-[11px]">
+                      {built.tree.map((t) => (
+                        <li key={t.path} style={{ paddingLeft: (t.depth - 1) * 14 }} className={t.inStatus ? 'font-bold text-navy' : 'text-slate-600'}>
+                          {t.name} <span className="text-slate-500">— {t.total.toLocaleString()} file(s){t.direct !== t.total ? `, ${t.direct.toLocaleString()} directly in it` : ''}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-1 text-slate-500">Bold = inside the status folder. File types: {built.byExt.map(([e, n]) => `${e} ${n.toLocaleString()}`).join(' · ')}</p>
+                  </details>
+                  <button className="mt-1 text-navy-mid underline" onClick={downloadScan}>Download the full file list (CSV)</button>
                 </li>
                 <li className="text-xs text-slate-500">Check: {built.used.toLocaleString()} tracked + {built.countedTotal.toLocaleString()} counted only + {built.ignored.toLocaleString()} skipped = {(built.used + built.countedTotal + built.ignored).toLocaleString()} {built.used + built.countedTotal + built.ignored === built.total ? '✓ matches Step 1' : '✗ does not match Step 1'}</li>
               </ol>

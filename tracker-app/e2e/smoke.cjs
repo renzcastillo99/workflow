@@ -217,6 +217,7 @@ async function newPage(browser) {
       await page.waitForSelector('text=Confirm & update the app', { timeout: 20000 })
       check('"Document Transmittal" folder is detected and filled in', (await page.inputValue('input[placeholder^="e.g. Document Transmittal"]')) === 'Document Transmittal')
       const body2 = await page.innerText('body')
+      check('folder tree + CSV download are offered', (await page.isVisible('text=Folder tree with file counts')) && (await page.isVisible('text=Download the full file list (CSV)')))
       check('step 1 = 5 files, step 2 = 2 inside Document Transmittal, 3 only counted', /Step 1 · All files in “MLFF Control”: 5/.test(body2) && /Step 2 · Files inside “Document Transmittal” \(all its subfolders\): 2/.test(body2) && /Outside it: 3 file\(s\) are only counted/.test(body2))
       const t = await page.$$eval('ul.grid li div.text-2xl', (e) => e.map((x) => x.textContent))
       check('only the 2 files inside the transmittal folder become rows', t[0] === '2' && t[1] === '2', t.join(','))

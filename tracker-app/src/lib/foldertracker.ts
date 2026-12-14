@@ -43,6 +43,11 @@ export interface BuildResult {
   insideTotal: number | null
   /** of the skipped temporary/hidden files, how many are inside the status folder */
   ignoredInside: number
+  /** every folder seen, with the number of files in it (for checking against Windows Explorer) */
+  tree: { path: string; name: string; depth: number; direct: number; total: number; inStatus: boolean }[]
+  byExt: [string, number][]
+  /** one line per scanned file: what happened to it */
+  log: { path: string; size: number; modified: string | null; result: 'tracked' | 'counted' | 'skipped'; status: string }[]
   /** the folders that matched the status folder name, with the tracked files in each */
   trackedFolders: [string, number][]
   /** files outside the tracker folder: only counted (by folder) */
@@ -132,6 +137,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   let ignoredInside = 0
   let countedTotal = 0
   const trackedFolders = new Map<string, number>()
+  const log: BuildResult['log'] = []
 
   for (const f of sorted) {
     const parts = f.path.split('/').filter(Boolean)
@@ -144,7 +150,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
     if (track) for (let i = base; i < folders.length; i++) if (normFolder(folders[i]).includes(track)) { at = i; break }
     const isInside = !track || at >= 0
 
-    if (!name || name.startsWith('.') || JUNK.test(name)) { ignored++; if (track && isInside) ignoredInside++; continue }
+    if (!name || name.startsWith('.') || JUNK.test(name)) { ignored++; if (track && isInside) ignoredInside++; log.push({ path: f.path, size: f.size, modified: isoLocal(f.modified), result: 'skipped', status: '' }); continue }
 
     let project: string
     if (opts.perSubfolder) project = folders.length >= 2 ? folders[1] : folders[0] ?? root
@@ -160,6 +166,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
         m.set(label, (m.get(label) ?? 0) + 1)
         outside.set(project, m)
         countedTotal++
+        log.push({ path: f.path, size: f.size, modified: isoLocal(f.modified), result: 'counted', status: '' })
         continue
       }
       inside = folders.slice(at + 1)
@@ -184,6 +191,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
       remarks: folders.length > base ? `Folder: ${folders.slice(base).join(' / ')}` : '',
     })
     paths.push(f.path)
+    log.push({ path: f.path, size: f.size, modified: isoLocal(f.modified), result: 'tracked', status })
     projects.add(project)
     byStatus.set(status, (byStatus.get(status) ?? 0) + 1)
   }
@@ -201,6 +209,24 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
     const rest = list.slice(40)
     if (rest.length) counted.push({ project: proj, label: `Other (${rest.length} more folders)`, count: rest.reduce((n, x) => n + x[1], 0) })
   }
+
+  // folder tree with cumulative file counts + file types
+  const nodes = new Map<string, { name: string; depth: number; direct: number; total: number; inStatus: boolean }>()
+  const ext = new Map<string, number>()
+  for (const f of sorted) {
+    const parts = f.path.split('/').filter(Boolean)
+    const folders = parts.slice(0, -1)
+    const e = extOf(parts[parts.length - 1] ?? '') || '(none)'
+    ext.set(e, (ext.get(e) ?? 0) + 1)
+    for (let i = 0; i < folders.length && i < 8; i++) {
+      const key = folders.slice(0, i + 1).join(' / ')
+      const n = nodes.get(key) ?? { name: folders[i], depth: i + 1, direct: 0, total: 0, inStatus: Boolean(track) && folders.slice(opts.perSubfolder ? 2 : 1, i + 1).some((x) => normFolder(x).includes(track)) }
+      n.total++
+      if (i === folders.length - 1) n.direct++
+      nodes.set(key, n)
+    }
+  }
+  const tree = [...nodes.entries()].slice(0, 600).map(([path, n]) => ({ path, ...n }))
 
   const payload: ImportPayload = {
     file_name: `Folder: ${root || 'scan'}`,
@@ -221,6 +247,7 @@ export function buildTrackerFromFiles(files: ScannedFile[], opts: BuildOptions =
   }))
   return {
     payload, root, projects: [...projects], used: rows.length, ignored, counted, countedTotal,
+    tree, byExt: [...ext.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12), log,
     total: sorted.length, ignoredInside, insideTotal: track ? rows.length + ignoredInside : null,
     trackedFolders: [...trackedFolders.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12),
     byStatus: [...byStatus.entries()].sort((a, b) => b[1] - a[1]), samples, bytes, errors,

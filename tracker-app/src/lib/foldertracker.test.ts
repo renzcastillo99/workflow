@@ -129,6 +129,14 @@ describe('only the Document Transmittal folder carries the status; other files a
     expect(r.used + r.countedTotal + r.ignored).toBe(r.total)
     expect(r.trackedFolders).toEqual([['C_DOCUMENT_CONTROL / C04_TRANSMITTALS / 04_Outgoing / NLEX / 2. Document Transmittal', 3]])
     expect(Object.fromEntries(r.byStatus)).toEqual({ Approved: 1, Submitted: 1, 'Not approved': 1 })
+    // folder tree for checking against Explorer: cumulative counts, status folder marked, one log line per file
+    const tt = Object.fromEntries(r.tree.map((x) => [x.path, x]))
+    expect(tt['MLFF'].total).toBe(9)
+    expect(tt['MLFF / C_DOCUMENT_CONTROL / C04_TRANSMITTALS / 04_Outgoing / NLEX / 2. Document Transmittal']).toMatchObject({ total: 4, direct: 0, inStatus: true })
+    expect(tt['MLFF / C_DOCUMENT_CONTROL / C04_TRANSMITTALS / 04_Outgoing / NLEX / 1. Cover Letters']).toMatchObject({ total: 3, inStatus: false })
+    expect(r.log).toHaveLength(9)
+    expect(r.log.filter((l) => l.result === 'skipped')).toHaveLength(2)
+    expect(r.byExt[0]).toEqual(['PDF', 7])
     expect(buildTrackerFromFiles(files).insideTotal).toBeNull() // without a status folder there is no step 2 subset
   })
   it('errors with a clear message when no file is inside such a folder', () => {
