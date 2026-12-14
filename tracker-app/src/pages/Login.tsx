@@ -21,6 +21,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [forgot, setForgot] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -33,6 +34,7 @@ export default function Login() {
       setBusy(false)
     }
   }
+  if (forgot) return <ForgotPassword initialEmail={email} onBack={() => setForgot(false)} />
   return (
     <Shell>
       {err && <Notice kind="error">{err}</Notice>}
@@ -41,7 +43,49 @@ export default function Login() {
         <Field label="Password"><input className={inputCls} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <button className={`${btnCls} w-full`} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
-      <p className="mt-4 text-xs text-slate-500">Access is by invitation only. Forgot your password? Ask an admin to send you a new sign-in link.</p>
+      <p className="mt-3 text-sm"><button type="button" className="text-navy-mid underline" onClick={() => setForgot(true)}>Forgot password?</button></p>
+      <p className="mt-2 text-xs text-slate-500">Access is by invitation only.</p>
+    </Shell>
+  )
+}
+
+/**
+ * Forgot password. Needs the recovery key from the Netlify settings (RECOVERY_KEY, or SETUP_KEY),
+ * so it is meant for the site owner. Other people ask an admin for a new sign-in link.
+ */
+function ForgotPassword({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const { resetPassword, server } = useAuth()
+  const [v, setV] = useState({ email: initialEmail, recovery_key: '', password: '', again: '' })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setErr('')
+    if (v.password !== v.again) return setErr('The two passwords are not the same.')
+    setBusy(true)
+    try {
+      await resetPassword({ email: v.email.trim(), recovery_key: v.recovery_key, password: v.password })
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : String(x))
+      setBusy(false)
+    }
+  }
+  return (
+    <Shell>
+      <p className="mb-3 text-sm font-semibold">Reset your password</p>
+      {server && server.recovery_enabled === false && (
+        <Notice kind="info">Not switched on yet. In Netlify add an environment variable <code>RECOVERY_KEY</code> (any secret word), redeploy, then come back here.</Notice>
+      )}
+      {err && <Notice kind="error">{err}</Notice>}
+      <form onSubmit={submit}>
+        <Field label="Email"><input className={inputCls} type="email" autoComplete="username" required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
+        <Field label="Recovery key" hint="The RECOVERY_KEY (or SETUP_KEY) value in your Netlify settings."><input className={inputCls} type="password" required value={v.recovery_key} onChange={(e) => setV({ ...v, recovery_key: e.target.value })} /></Field>
+        <Field label="New password" hint="At least 8 characters."><input className={inputCls} type="password" autoComplete="new-password" required value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} /></Field>
+        <Field label="New password again"><input className={inputCls} type="password" autoComplete="new-password" required value={v.again} onChange={(e) => setV({ ...v, again: e.target.value })} /></Field>
+        <button className={`${btnCls} w-full`} disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</button>
+      </form>
+      <p className="mt-3 text-sm"><button type="button" className="text-navy-mid underline" onClick={onBack}>Back to sign in</button></p>
+      <p className="mt-2 text-xs text-slate-500">Don't have the key? Ask an admin to send you a new sign-in link (Admin → Users &amp; access).</p>
     </Shell>
   )
 }

@@ -13,6 +13,7 @@ export default async (req: Request): Promise<Response> => {
   return handle(req, store, {
     SESSION_SECRET: process.env.SESSION_SECRET,
     SETUP_KEY: process.env.SETUP_KEY,
+    RECOVERY_KEY: process.env.RECOVERY_KEY,
     SITE_URL: process.env.SITE_URL,
   })
 }

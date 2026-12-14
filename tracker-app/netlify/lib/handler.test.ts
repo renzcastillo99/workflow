@@ -80,6 +80,31 @@ describe('setup and login', () => {
     clock = new Date(clock.getTime() + 16 * 60_000)
     expect((await d.call({ action: 'login', email: 'admin@x.com', password: 'password-1' })).status).toBe(200)
   })
+  it('forgot password: recovery key needed, new password works, old one and old sessions stop', async () => {
+    const admin = await adminClient()
+    const c = new Client()
+    const call = (o: Record<string, unknown>) => c.call({ action: 'reset_password', email: 'admin@x.com', recovery_key: 'setup-123', password: 'brand-new-pw', ...o })
+    expect((await call({ recovery_key: 'wrong' })).status).toBe(403)
+    expect((await call({ password: 'short' })).status).toBe(400)
+    expect((await call({ email: 'nobody@x.com' })).status).toBe(404)
+    expect((await call({})).status).toBe(200)
+    expect((await c.call({ action: 'me' })).body.profile.email).toBe('admin@x.com') // signed in right away
+    expect((await admin.call({ action: 'me' })).status).toBe(401) // the old session is gone
+    expect((await new Client().call({ action: 'login', email: 'admin@x.com', password: 'password-1' })).status).toBe(401)
+    expect((await new Client().call({ action: 'login', email: 'admin@x.com', password: 'brand-new-pw' })).status).toBe(200)
+  })
+  it('forgot password: RECOVERY_KEY wins over SETUP_KEY, is off without a key, and wrong keys are rate limited', async () => {
+    await adminClient()
+    const withRecovery = new Client({ ...env, RECOVERY_KEY: 'recover-456' })
+    const go = (key: string) => withRecovery.call({ action: 'reset_password', email: 'admin@x.com', recovery_key: key, password: 'brand-new-pw' })
+    expect((await go('setup-123')).status).toBe(403) // the setup key no longer works once RECOVERY_KEY is set
+    expect((await new Client({ SESSION_SECRET: env.SESSION_SECRET }).call({ action: 'reset_password', email: 'admin@x.com', recovery_key: '', password: 'brand-new-pw' })).status).toBe(403)
+    expect((await withRecovery.call({ action: 'status' })).body.recovery_enabled).toBe(true)
+    for (let i = 0; i < 4; i++) await go('bad')
+    expect((await go('recover-456')).status).toBe(429) // locked even for the right key
+    clock = new Date(clock.getTime() + 16 * 60_000)
+    expect((await go('recover-456')).status).toBe(200)
+  })
   it('rejects forged / expired sessions and cross-site posts', async () => {
     const admin = await adminClient()
     const forged = new Client(); forged.cookie = admin.cookie.slice(0, -3) + 'abc'

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api, ApiError, inviteTokenFromUrl } from './api'
 import type { Profile } from './types'
 
-interface ServerStatus { configured: boolean; needs_setup: boolean; setup_enabled: boolean }
+interface ServerStatus { configured: boolean; needs_setup: boolean; setup_enabled: boolean; recovery_enabled?: boolean }
 
 interface AuthCtx {
   loading: boolean
@@ -13,6 +13,7 @@ interface AuthCtx {
   signIn: (email: string, password: string) => Promise<void>
   firstSetup: (v: { setup_key: string; email: string; full_name: string; password: string }) => Promise<void>
   acceptInvite: (password: string, full_name?: string) => Promise<void>
+  resetPassword: (v: { email: string; recovery_key: string; password: string }) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -68,10 +69,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setInviteToken(null)
     window.history.replaceState(null, '', window.location.pathname)
   }, [inviteToken])
+  const resetPassword = useCallback(async (v: { email: string; recovery_key: string; password: string }) => {
+    const r = await api<{ profile: Profile }>('reset_password', v)
+    setProfile(r.profile)
+  }, [])
   const signOut = useCallback(async () => {
     await api('logout').catch(() => undefined)
     setProfile(null)
   }, [])
 
-  return <Ctx.Provider value={{ loading, server, profile, inviteToken, signIn, firstSetup, acceptInvite, signOut }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ loading, server, profile, inviteToken, signIn, firstSetup, acceptInvite, resetPassword, signOut }}>{children}</Ctx.Provider>
 }

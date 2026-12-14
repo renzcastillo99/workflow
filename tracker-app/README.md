@@ -29,11 +29,12 @@ The data is **not real-time**: it is as fresh as the last upload.
    | Name | Value |
    |---|---|
    | `SESSION_SECRET` | **Required.** A long random text (at least 16 characters). Signs the login cookies. |
-   | `SETUP_KEY` | Any secret word. Only used once, to create the first admin. |
+   | `SETUP_KEY` | Any secret word. Used to create the first admin (and for **Forgot password** if `RECOVERY_KEY` is not set). |
+   | `RECOVERY_KEY` | Optional. Another secret word for **Forgot password** on the login page. Keep it, do not delete it. |
    | `SITE_URL` | Optional. Your site address (e.g. `https://my-tracker.netlify.app`), used inside invite links. |
 
 4. **Deploy.** Open the site. On the very first visit you see **First-time setup**: enter the `SETUP_KEY`, your name, email and a password. That is your admin account.
-5. You can now delete `SETUP_KEY` from Netlify (it is not used again, and setup is refused once a user exists).
+5. Setup is refused once a user exists. Keep `RECOVERY_KEY` (or `SETUP_KEY`) in Netlify so you can reset a forgotten password. Delete both only if you accept that a lost password then needs an admin's help.
 
 ### First use
 
@@ -76,7 +77,7 @@ The report lists: **A.** tracker rows with no file found, **B.** files not in th
 ## Things to know
 
 - **No automatic emails.** The app does not send email. Invitations and password resets are links that an admin sends (WhatsApp, Teams, email…). A link works for 7 days and only once. Anyone holding the link can set that account's password, so send it only to the right person.
-- **Forgot password:** an admin clicks **New sign-in link** next to the user and sends it.
+- **Forgot password:** on the login page click **Forgot password?**, enter your email, the recovery key (`RECOVERY_KEY`, or `SETUP_KEY` if that is not set) and a new password. You are signed in right away and all older sessions are signed out. Five wrong keys lock the page for 15 minutes. People who do not have the key ask an admin to click **New sign-in link** next to their name and send it.
 - **Links vs. permissions:** the app only *shows* the Excel/folder links. Whether someone can open them is controlled by **OneDrive/SharePoint sharing**, which is separate.
 - **Admin limit:** at most 5 active admins, and never zero.
 - **Disabling a user** signs them out immediately.

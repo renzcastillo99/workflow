@@ -12,7 +12,7 @@ const INVITE_DAYS = 7
 const COOKIE = 'tracker_session'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export interface Env { SESSION_SECRET?: string; SETUP_KEY?: string; SITE_URL?: string }
+export interface Env { SESSION_SECRET?: string; SETUP_KEY?: string; RECOVERY_KEY?: string; SITE_URL?: string }
 
 interface User {
   id: string; email: string; full_name: string | null; company: string | null
@@ -62,7 +62,7 @@ export async function handle(req: Request, store: Store, env: Env, now: Date = n
     const flush = async () => { if (dirtyUsers) await store.set('users', users) }
 
     if (action === 'status') {
-      return reply(200, { configured, needs_setup: users.length === 0, setup_enabled: Boolean(env.SETUP_KEY) })
+      return reply(200, { configured, needs_setup: users.length === 0, setup_enabled: Boolean(env.SETUP_KEY), recovery_enabled: Boolean(env.RECOVERY_KEY || env.SETUP_KEY) })
     }
     if (!configured) throw new HttpError(500, 'The server is not configured yet: set SESSION_SECRET (at least 16 characters) in Netlify.')
     const sessionSecret = secret as string
@@ -97,6 +97,31 @@ export async function handle(req: Request, store: Store, env: Env, now: Date = n
       }
       if (!u.active) throw new HttpError(403, 'Your access is disabled. Please contact one of the admins.')
       u.fails = 0; delete u.locked_until; saveUsers(); await flush()
+      startSession(u)
+      return reply(200, { profile: publicUser(u) })
+    }
+
+    // Forgot password: whoever holds the recovery key (RECOVERY_KEY, or SETUP_KEY if that is not set) in the Netlify
+    // settings can choose a new password for any account. Wrong keys are rate limited for the whole site.
+    if (action === 'reset_password') {
+      const key = env.RECOVERY_KEY || env.SETUP_KEY
+      if (!key) throw new HttpError(403, 'Password recovery is not switched on. In Netlify add the variable RECOVERY_KEY (any secret word), redeploy, and try again.')
+      const rec = (await store.get<{ fails: number; locked_until?: number }>('recovery')) ?? { fails: 0 }
+      if (rec.locked_until && rec.locked_until > now.getTime()) throw new HttpError(429, 'Too many wrong keys. Try again in 15 minutes.')
+      if (!safeEqual(str(body.recovery_key, 200), key)) {
+        rec.fails++
+        if (rec.fails >= 5) { rec.locked_until = now.getTime() + 15 * 60_000; rec.fails = 0 }
+        await store.set('recovery', rec)
+        throw new HttpError(403, 'The recovery key is not correct.')
+      }
+      const email = str(body.email).toLowerCase(), password = str(body.password, 200)
+      const u = users.find((x) => x.email === email)
+      if (!u) throw new HttpError(404, 'No account with that email.')
+      if (password.length < 8) throw bad('Use a password of at least 8 characters.')
+      if (!u.active) throw new HttpError(403, 'This account is disabled. Another admin must enable it first.')
+      u.pw = hashPassword(password); u.sv++; delete u.invite; u.fails = 0; delete u.locked_until
+      saveUsers(); await flush()
+      if (rec.fails || rec.locked_until) await store.set('recovery', { fails: 0 })
       startSession(u)
       return reply(200, { profile: publicUser(u) })
     }

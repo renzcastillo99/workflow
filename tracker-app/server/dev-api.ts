@@ -19,6 +19,7 @@ const store: Store = {
 const env = {
   SESSION_SECRET: process.env.SESSION_SECRET ?? 'dev-only-secret-change-me-1234567890',
   SETUP_KEY: process.env.SETUP_KEY ?? 'dev-setup',
+  RECOVERY_KEY: process.env.RECOVERY_KEY,
   SITE_URL: process.env.SITE_URL,
 }
 
