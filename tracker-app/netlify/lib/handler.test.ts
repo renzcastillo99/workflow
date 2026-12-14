@@ -283,6 +283,22 @@ describe('access control', () => {
     expect((await admin.call({ action: 'delete_project', id: add.body.id })).status).toBe(200)
     expect(Object.keys(await projectIds(admin))).not.toContain('New Project')
   })
+  it('delete all data: admins only, needs DELETE, keeps users, clears access', async () => {
+    const { admin, ids } = await seeded()
+    const u = await invite(admin, { email: 'viewer@x.com', is_external: false, project_ids: [ids.MMSP] })
+    expect((await u.client.call({ action: 'delete_all_data', confirm: 'DELETE' })).status).toBe(403)
+    expect((await admin.call({ action: 'delete_all_data', confirm: 'delete' })).status).toBe(400)
+    expect((await admin.call({ action: 'load' })).body.documents.length).toBeGreaterThan(0)
+    const r = await admin.call({ action: 'delete_all_data', confirm: 'DELETE' })
+    expect(r.status).toBe(200)
+    expect(r.body.documents).toBeGreaterThan(0)
+    const after = (await admin.call({ action: 'load' })).body
+    expect(after.projects).toEqual([])
+    expect(after.documents).toEqual([])
+    expect((await admin.call({ action: 'imports' })).body.imports).toEqual([])
+    expect((await u.client.call({ action: 'me' })).status).toBe(200) // the user can still sign in
+    expect((await u.client.call({ action: 'load' })).body.projects).toEqual([])
+  })
   it('project: "delete with documents" removes the documents too', async () => {
     const { admin, ids } = await seeded()
     expect((await admin.call({ action: 'delete_project', id: ids.MMSP, with_documents: true })).status).toBe(200)

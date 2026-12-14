@@ -281,6 +281,18 @@ export async function handle(req: Request, store: Store, env: Env, now: Date = n
       return reply(200, { ok: true, id: p.id })
     }
 
+    // Wipes the whole tracker (projects, documents, history, counts, links, upload history). Users stay.
+    if (action === 'delete_all_data') {
+      needAdmin()
+      if (str(body.confirm, 20) !== 'DELETE') throw bad('Type DELETE to confirm.')
+      const d = await loadData()
+      const result = { projects: d.projects.length, documents: d.documents.length }
+      await store.set('data', emptyData())
+      for (const u of users) u.projects = []
+      saveUsers(); await flush()
+      return reply(200, { ok: true, ...result })
+    }
+
     if (action === 'delete_project') {
       const d = await loadData()
       const id = str(body.id, 60)

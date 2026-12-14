@@ -353,6 +353,21 @@ async function newPage(browser) {
     await page.fill('input[type=password]', 'password-9'); await page.click('button:has-text("Sign in")')
     await page.waitForSelector('nav >> text=Admin')
     check('sign out and sign in again works', true)
+
+    // delete all data (last: it empties the tracker)
+    await page.click('nav >> text=Admin')
+    await page.click('a:has-text("Create tracker")')
+    await page.waitForSelector('text=Delete all data')
+    page.once('dialog', (d) => d.accept('nope'))
+    await page.click('button:has-text("Delete all data…")')
+    await page.waitForSelector('text=Type DELETE to confirm.')
+    check('delete all data needs the word DELETE', true)
+    page.once('dialog', (d) => d.accept('DELETE'))
+    await page.click('button:has-text("Delete all data…")')
+    await page.waitForSelector('text=All data deleted')
+    await page.click('nav >> text=Documents')
+    await page.waitForSelector('text=0 of 0 documents')
+    check('after delete all, the documents list is empty', true)
   }
 
   await browser.close()

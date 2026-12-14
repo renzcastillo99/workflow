@@ -60,6 +60,7 @@ The tracker can be built from the files themselves, with no Excel file. Choose t
 - Scan the folder again to update it. A file moved into `Approved` is recorded as a status change in the document's history.
 - The preview shows how the first files were read. Excel import still exists under *Advanced*.
 - **Delete:** Admin → Projects & links → Delete removes a project with its documents and history (your real files are never touched).
+- **Delete everything:** Admin → Create tracker → *Delete all data* (type `DELETE`) empties the tracker: projects, documents, status history, counts and upload history. Users and logins are kept.
 
 ## Folder check (compare a whole folder with the tracker)
 

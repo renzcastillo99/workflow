@@ -105,6 +105,22 @@ export default function ImportTab() {
     }
   }
 
+  async function wipe() {
+    const typed = window.prompt('This deletes ALL projects, documents, status history and upload history from the app. Users and logins are kept. Your real files are not touched.\n\nType DELETE to confirm.')
+    if (typed === null) return
+    setBusy(true); setErrors([])
+    try {
+      const r = await api<{ projects: number; documents: number }>('delete_all_data', { confirm: typed.trim() })
+      clear()
+      setDone(`All data deleted: ${r.projects} project(s) and ${r.documents} document(s) removed.`)
+      await reload()
+    } catch (e) {
+      setErrors([e instanceof Error ? e.message : String(e)])
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function apply() {
     if (!payload) return
     setBusy(true)
@@ -259,6 +275,11 @@ export default function ImportTab() {
 
         </div>
       </details>
+
+      <Card title="Delete all data">
+        <p className="mb-2 text-sm text-slate-600">Empties the tracker: all projects, documents, status history, counts and upload history. <b>Users and logins are kept</b>, and your real files are never touched. You can scan the folder again afterwards.</p>
+        <button className="rounded border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50" disabled={busy} onClick={() => void wipe()}>Delete all data…</button>
+      </Card>
 
       <Card title="Upload history">
         <table className="w-full text-xs">
