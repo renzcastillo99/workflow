@@ -1,0 +1,64 @@
+import { memo, useMemo } from 'react';
+import { queryVisual } from '../../engine/visualQuery';
+import type { Key } from '../../types';
+import { CartesianChart, PieVisual, ScatterVisual, TreemapVisual } from './Charts';
+import { CardVisual } from './CardVisual';
+import { TableVisual } from './TableVisual';
+import { SlicerVisual } from './SlicerVisual';
+import type { BodyProps } from './shared';
+import { AlertTriangle } from 'lucide-react';
+
+export const VisualBody = memo(function VisualBody(p: BodyProps) {
+  const { visual, ds, report, env, ambient, cross, onCross, colors } = p;
+  const isData = visual.type !== 'slicer' && visual.type !== 'text';
+  const res = useMemo(
+    () => (isData ? queryVisual(visual, ds, report, env, ambient) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isData, visual, ds, report.measures, report.currency, env, ambient],
+  );
+
+  if (visual.type === 'text') {
+    const o = visual.options;
+    return (
+      <div
+        className="h-full overflow-auto whitespace-pre-wrap px-1"
+        style={{ fontSize: o.fontSize ?? 16, fontWeight: o.bold ? 700 : 400, color: o.color ?? '#252423', lineHeight: 1.2 }}
+      >
+        {o.text || (p.editing ? 'Type your text in the Format pane →' : '')}
+      </div>
+    );
+  }
+  if (visual.type === 'slicer') return <SlicerVisual {...p} />;
+  if (!res) return null;
+  if (res.out.error) {
+    return (
+      <div className="flex h-full items-start gap-2 p-3 text-xs text-red-700">
+        <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+        <span>{res.out.error}</span>
+      </div>
+    );
+  }
+  const dim0 = visual.dims.axis?.[0] ?? visual.dims.dims?.[0];
+  const activeKey = cross && cross.visualId === visual.id ? cross.key : null;
+  const onPick = (key: Key) => {
+    if (!dim0 || key === null) return;
+    if (activeKey !== null && activeKey === key) return onCross(null);
+    onCross({ visualId: visual.id, field: dim0.field, grain: dim0.grain, key });
+  };
+  const cp = { visual, res, report, colors, activeKey, onPick };
+  switch (visual.type) {
+    case 'card':
+      return <CardVisual res={res} report={report} visual={visual} />;
+    case 'table':
+      return <TableVisual {...cp} />;
+    case 'pie':
+    case 'donut':
+      return <PieVisual {...cp} />;
+    case 'treemap':
+      return <TreemapVisual {...cp} />;
+    case 'scatter':
+      return <ScatterVisual {...cp} />;
+    default:
+      return <CartesianChart {...cp} />;
+  }
+});

@@ -1,0 +1,108 @@
+@import 'react-grid-layout/css/styles.css';
+@import 'react-resizable/css/styles.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: #f3f2f1;
+  color: #252423;
+  font-family: 'Segoe UI', Inter, system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c8c6c4 transparent;
+}
+button {
+  font: inherit;
+}
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* report page grid */
+.react-grid-item.react-grid-placeholder {
+  background: #0f6cbd;
+  opacity: 0.14;
+  border-radius: 2px;
+}
+.react-grid-item > .react-resizable-handle::after {
+  border-color: #605e5c !important;
+  width: 7px !important;
+  height: 7px !important;
+  right: 4px !important;
+  bottom: 4px !important;
+}
+.vf .vf-actions {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.vf:hover .vf-actions,
+.vf.vf-selected .vf-actions {
+  opacity: 1;
+}
+.edit-mode .vf-handle {
+  cursor: grab;
+}
+.edit-mode .vf-handle:active {
+  cursor: grabbing;
+}
+.well-over {
+  outline: 2px dashed #0f6cbd;
+  outline-offset: -2px;
+  background: #eff6fc;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 8mm;
+}
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .canvas-wrap {
+    overflow: visible !important;
+    position: static !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #print-page,
+  #print-page * {
+    visibility: visible;
+  }
+  #print-page {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1052px !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    box-shadow: none !important;
+  }
+  .react-grid-item {
+    break-inside: avoid;
+  }
+  .vf-actions,
+  .react-resizable-handle,
+  .recharts-tooltip-wrapper {
+    display: none !important;
+  }
+}

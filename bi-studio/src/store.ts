@@ -1,0 +1,420 @@
+import { create } from 'zustand';
+import type {
+  Column,
+  ColType,
+  CrossFilter,
+  Dataset,
+  Filter,
+  Measure,
+  Page,
+  Report,
+  ThemeId,
+  Visual,
+  VisualType,
+} from './types';
+import { buildSampleDataset, buildSampleReport, emptyReport, newVisual } from './engine/sample';
+import { uid } from './engine/util';
+import { coerce } from './engine/infer';
+import { autoPlace, changeType, dropOnWell, removeRef, type FieldRef } from './engine/wells';
+import { check, computeColumn } from './engine/expr';
+import {
+  loadDatasetLocal,
+  loadReportLocal,
+  saveDatasetLocal,
+  saveReportLocal,
+  type ReportFile,
+} from './engine/storage';
+
+export type Dialog = null | { kind: 'measure'; id?: string } | { kind: 'column'; name?: string };
+export type RightTab = 'build' | 'format' | 'filters';
+
+interface State {
+  ds: Dataset;
+  report: Report;
+  past: Report[];
+  future: Report[];
+  pageId: string;
+  selectedId: string | null;
+  cross: CrossFilter | null;
+  view: 'report' | 'data';
+  readMode: boolean;
+  rightTab: RightTab;
+  dialog: Dialog;
+  toast: string | null;
+  ready: boolean;
+  /** True while the browser is laying the page out for paper. */
+  printing: boolean;
+
+  // plumbing
+  init: () => Promise<void>;
+  notify: (msg: string) => void;
+  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId'>>) => void;
+  loadAll: (ds: Dataset, report: Report) => void;
+  newFromDataset: (ds: Dataset) => void;
+  loadSample: () => void;
+  loadFile: (f: ReportFile) => void;
+  undo: () => void;
+  redo: () => void;
+  commit: (fn: (r: Report) => Report) => void;
+
+  // report-level
+  renameReport: (name: string) => void;
+  setTheme: (t: ThemeId) => void;
+  setCurrency: (c: string) => void;
+
+  // pages
+  setPage: (id: string) => void;
+  addPage: () => void;
+  renamePage: (id: string, name: string) => void;
+  deletePage: (id: string) => void;
+  duplicatePage: (id: string) => void;
+
+  // visuals
+  addVisual: (type: VisualType, over?: Partial<Visual>) => string;
+  updateVisual: (id: string, fn: (v: Visual) => Visual, opts?: { noHistory?: boolean }) => void;
+  removeVisual: (id: string) => void;
+  duplicateVisual: (id: string) => void;
+  setLayout: (items: readonly { i: string; x: number; y: number; w: number; h: number }[]) => void;
+  toggleField: (ref: FieldRef) => void;
+  dropField: (visualId: string, well: string, ref: FieldRef) => void;
+  setVisualType: (id: string, type: VisualType) => void;
+  setCross: (c: CrossFilter | null) => void;
+
+  // filters
+  addFilter: (scope: 'report' | 'page', f: Filter) => void;
+  updateFilter: (scope: 'report' | 'page', id: string, patch: Partial<Filter>) => void;
+  removeFilter: (scope: 'report' | 'page', id: string) => void;
+
+  // model
+  saveMeasure: (m: Measure) => void;
+  deleteMeasure: (id: string) => void;
+  saveColumn: (col: Column, oldName?: string) => string | null;
+  deleteColumn: (name: string) => void;
+  setColumnType: (name: string, type: ColType) => void;
+}
+
+const nextY = (p: Page) => p.visuals.reduce((m, v) => Math.max(m, v.y + v.h), 0);
+
+function mapPage(r: Report, pageId: string, fn: (p: Page) => Page): Report {
+  return { ...r, pages: r.pages.map((p) => (p.id === pageId ? fn(p) : p)) };
+}
+
+function renameRefs(r: Report, from: string, to: string): Report {
+  const fixDims = (l: { field: string }[]) => l.map((d) => (d.field === from ? { ...d, field: to } : d));
+  const fixVisual = (v: Visual): Visual => ({
+    ...v,
+    dims: Object.fromEntries(Object.entries(v.dims).map(([k, l]) => [k, fixDims(l) as typeof l])),
+    vals: Object.fromEntries(
+      Object.entries(v.vals).map(([k, l]) => [k, l.map((d) => (d.field === from ? { ...d, field: to } : d))]),
+    ),
+  });
+  const fixFilters = (fs: Filter[]) => fs.map((f) => (f.field === from ? { ...f, field: to } : f));
+  const fixExpr = (e: string) => e.split(`[${from}]`).join(`[${to}]`);
+  return {
+    ...r,
+    filters: fixFilters(r.filters),
+    measures: r.measures.map((m) => ({ ...m, expr: fixExpr(m.expr) })),
+    pages: r.pages.map((p) => ({ ...p, filters: fixFilters(p.filters), visuals: p.visuals.map(fixVisual) })),
+  };
+}
+
+export const useStore = create<State>((set, get) => {
+  const page = () => {
+    const s = get();
+    return s.report.pages.find((p) => p.id === s.pageId) ?? s.report.pages[0];
+  };
+  const cols = () => new Map(get().ds.columns.map((c) => [c.name, c]));
+  const commit = (fn: (r: Report) => Report) =>
+    set((s) => {
+      const report = fn(s.report);
+      if (report === s.report) return {};
+      return { report, past: [...s.past.slice(-59), s.report], future: [] };
+    });
+  const editVisual = (id: string, fn: (v: Visual) => Visual) =>
+    commit((r) => mapPage(r, get().pageId, (p) => ({ ...p, visuals: p.visuals.map((v) => (v.id === id ? fn(v) : v)) })));
+
+  return {
+    ds: buildSampleDataset(),
+    report: buildSampleReport(),
+    past: [],
+    future: [],
+    pageId: '',
+    selectedId: null,
+    cross: null,
+    view: 'report',
+    readMode: false,
+    rightTab: 'build',
+    dialog: null,
+    toast: null,
+    ready: false,
+    printing: false,
+
+    init: async () => {
+      const [ds, rep] = [await loadDatasetLocal(), loadReportLocal()];
+      if (ds && rep?.pages?.length) get().loadAll(ds, rep);
+      else get().loadSample();
+      set({ ready: true });
+    },
+    notify: (toast) => {
+      set({ toast });
+      setTimeout(() => get().toast === toast && set({ toast: null }), 3500);
+    },
+    setUi: (p) => set(p),
+    loadAll: (ds, report) =>
+      set({ ds, report, past: [], future: [], pageId: report.pages[0].id, selectedId: null, cross: null }),
+    newFromDataset: (ds) => {
+      const r = emptyReport();
+      r.name = ds.name;
+      get().loadAll(ds, r);
+      set({ view: 'report' });
+    },
+    loadSample: () => {
+      const r = buildSampleReport();
+      get().loadAll(buildSampleDataset(), r);
+    },
+    loadFile: (f) => get().loadAll(f.dataset, f.report),
+    undo: () =>
+      set((s) => {
+        const prev = s.past[s.past.length - 1];
+        if (!prev) return {};
+        const pageId = prev.pages.some((p) => p.id === s.pageId) ? s.pageId : prev.pages[0].id;
+        return { report: prev, past: s.past.slice(0, -1), future: [s.report, ...s.future], pageId, cross: null };
+      }),
+    redo: () =>
+      set((s) => {
+        const nxt = s.future[0];
+        if (!nxt) return {};
+        const pageId = nxt.pages.some((p) => p.id === s.pageId) ? s.pageId : nxt.pages[0].id;
+        return { report: nxt, past: [...s.past, s.report], future: s.future.slice(1), pageId, cross: null };
+      }),
+    commit,
+
+    renameReport: (name) => commit((r) => ({ ...r, name })),
+    setTheme: (theme) => commit((r) => ({ ...r, theme })),
+    setCurrency: (currency) => commit((r) => ({ ...r, currency })),
+
+    setPage: (pageId) => set({ pageId, selectedId: null, cross: null }),
+    addPage: () => {
+      const p: Page = { id: uid('p'), name: `Page ${get().report.pages.length + 1}`, visuals: [], filters: [] };
+      commit((r) => ({ ...r, pages: [...r.pages, p] }));
+      set({ pageId: p.id, selectedId: null, cross: null });
+    },
+    renamePage: (id, name) => commit((r) => mapPage(r, id, (p) => ({ ...p, name: name.trim() || p.name }))),
+    deletePage: (id) => {
+      const s = get();
+      if (s.report.pages.length < 2) return;
+      const idx = s.report.pages.findIndex((p) => p.id === id);
+      commit((r) => ({ ...r, pages: r.pages.filter((p) => p.id !== id) }));
+      if (s.pageId === id) {
+        const rest = get().report.pages;
+        set({ pageId: rest[Math.max(0, idx - 1)].id, selectedId: null, cross: null });
+      }
+    },
+    duplicatePage: (id) => {
+      const src = get().report.pages.find((p) => p.id === id);
+      if (!src) return;
+      const copy: Page = {
+        ...src,
+        id: uid('p'),
+        name: `${src.name} (copy)`,
+        filters: src.filters.map((f) => ({ ...f, id: uid('flt') })),
+        visuals: src.visuals.map((v) => ({ ...v, id: uid('v') })),
+      };
+      commit((r) => ({ ...r, pages: [...r.pages, copy] }));
+      set({ pageId: copy.id, selectedId: null, cross: null });
+    },
+
+    addVisual: (type, over = {}) => {
+      const p = page();
+      const v = newVisual(type, { y: nextY(p), ...over });
+      commit((r) => mapPage(r, p.id, (pg) => ({ ...pg, visuals: [...pg.visuals, v] })));
+      set({ selectedId: v.id, rightTab: 'build' });
+      return v.id;
+    },
+    updateVisual: (id, fn, opts) => {
+      if (opts?.noHistory) {
+        set((s) => ({
+          report: mapPage(s.report, s.pageId, (p) => ({ ...p, visuals: p.visuals.map((v) => (v.id === id ? fn(v) : v)) })),
+        }));
+      } else editVisual(id, fn);
+    },
+    removeVisual: (id) => {
+      commit((r) => mapPage(r, get().pageId, (p) => ({ ...p, visuals: p.visuals.filter((v) => v.id !== id) })));
+      set((s) => ({ selectedId: s.selectedId === id ? null : s.selectedId, cross: s.cross?.visualId === id ? null : s.cross }));
+    },
+    duplicateVisual: (id) => {
+      const p = page();
+      const src = p.visuals.find((v) => v.id === id);
+      if (!src) return;
+      const copy: Visual = { ...src, id: uid('v'), x: Math.min(src.x + 1, 24 - src.w), y: src.y + 1, title: src.title };
+      commit((r) => mapPage(r, p.id, (pg) => ({ ...pg, visuals: [...pg.visuals, copy] })));
+      set({ selectedId: copy.id });
+    },
+    setLayout: (items) => {
+      const p = page();
+      const byId = new Map(items.map((i) => [i.i, i]));
+      const changed = p.visuals.some((v) => {
+        const i = byId.get(v.id);
+        return i && (i.x !== v.x || i.y !== v.y || i.w !== v.w || i.h !== v.h);
+      });
+      if (!changed) return;
+      commit((r) =>
+        mapPage(r, p.id, (pg) => ({
+          ...pg,
+          visuals: pg.visuals.map((v) => {
+            const i = byId.get(v.id);
+            return i ? { ...v, x: i.x, y: i.y, w: i.w, h: i.h } : v;
+          }),
+        })),
+      );
+    },
+    toggleField: (ref) => {
+      const s = get();
+      const p = page();
+      const sel = p.visuals.find((v) => v.id === s.selectedId);
+      const cmap = cols();
+      if (!sel) {
+        // no visual selected: start a table (like Power BI) so the click does something visible
+        const id = get().addVisual('table');
+        const v = get().report.pages.find((pg) => pg.id === p.id)!.visuals.find((x) => x.id === id)!;
+        const placed = autoPlace(v, ref, cmap);
+        if (placed) get().updateVisual(id, () => placed, { noHistory: true });
+        return;
+      }
+      const used =
+        ref.kind === 'col'
+          ? Object.values(sel.dims).some((l) => l.some((d) => d.field === ref.name)) ||
+            Object.values(sel.vals).some((l) => l.some((d) => d.field === ref.name))
+          : Object.values(sel.vals).some((l) => l.some((d) => d.measure === ref.id));
+      if (used) return editVisual(sel.id, (v) => removeRef(v, ref));
+      const placed = autoPlace(sel, ref, cmap);
+      if (!placed) return get().notify("This visual has no free slot for that field. Drop it onto a well instead.");
+      editVisual(sel.id, () => placed);
+    },
+    dropField: (visualId, well, ref) => {
+      const v = page().visuals.find((x) => x.id === visualId);
+      if (!v) return;
+      const placed = dropOnWell(v, well, ref, cols());
+      if (!placed) return get().notify(ref.kind === 'measure' ? 'Measures can only go in value wells.' : 'That field cannot go there.');
+      editVisual(visualId, () => placed);
+    },
+    setVisualType: (id, type) => editVisual(id, (v) => changeType(v, type)),
+    setCross: (cross) => set({ cross }),
+
+    addFilter: (scope, f) =>
+      commit((r) =>
+        scope === 'report' ? { ...r, filters: [...r.filters, f] } : mapPage(r, get().pageId, (p) => ({ ...p, filters: [...p.filters, f] })),
+      ),
+    updateFilter: (scope, id, patch) => {
+      const fx = (fs: Filter[]) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f));
+      commit((r) =>
+        scope === 'report' ? { ...r, filters: fx(r.filters) } : mapPage(r, get().pageId, (p) => ({ ...p, filters: fx(p.filters) })),
+      );
+    },
+    removeFilter: (scope, id) => {
+      const fx = (fs: Filter[]) => fs.filter((f) => f.id !== id);
+      commit((r) =>
+        scope === 'report' ? { ...r, filters: fx(r.filters) } : mapPage(r, get().pageId, (p) => ({ ...p, filters: fx(p.filters) })),
+      );
+    },
+
+    saveMeasure: (m) =>
+      commit((r) => {
+        const exists = r.measures.some((x) => x.id === m.id);
+        return { ...r, measures: exists ? r.measures.map((x) => (x.id === m.id ? m : x)) : [...r.measures, m] };
+      }),
+    deleteMeasure: (id) =>
+      commit((r) => ({
+        ...r,
+        pages: r.pages.map((p) => ({ ...p, visuals: p.visuals.map((v) => removeRef(v, { kind: 'measure', id })) })),
+        measures: r.measures.filter((m) => m.id !== id),
+      })),
+
+    saveColumn: (col, oldName) => {
+      const s = get();
+      const others = s.ds.columns.filter((c) => c.name !== (oldName ?? col.name));
+      if (!col.name.trim()) return 'Give the column a name.';
+      if (/[[\]]/.test(col.name)) return 'Column names cannot contain [ or ].';
+      if (others.some((c) => c.name === col.name)) return `A column named "${col.name}" already exists.`;
+      if (s.report.measures.some((m) => m.name === col.name)) return `A measure is already named "${col.name}".`;
+      let ds: Dataset = s.ds;
+      if (oldName && oldName !== col.name) {
+        // plain rename
+        ds = {
+          ...ds,
+          columns: ds.columns.map((c) => (c.name === oldName ? { ...c, name: col.name } : c)),
+          rows: ds.rows.map((r) => {
+            const { [oldName]: v, ...rest } = r;
+            return { ...rest, [col.name]: v ?? null };
+          }),
+        };
+        commit((r) => renameRefs(r, oldName, col.name));
+      }
+      if (col.calc !== undefined) {
+        const base: Dataset = oldName
+          ? ds
+          : { ...ds, columns: [...ds.columns, { ...col, type: col.type }], rows: ds.rows.map((r) => ({ ...r, [col.name]: null })) };
+        const probe = check(col.calc, base, s.report.measures, 'column');
+        if (!probe.ok) return probe.error ?? 'Invalid formula';
+        const rows = computeColumn(base, s.report.measures, col);
+        const t: ColType = inferCalcType(rows.map((r) => r[col.name]));
+        const newCol: Column = { name: col.name, type: t, calc: col.calc };
+        ds = {
+          ...base,
+          columns: oldName ? base.columns.map((c) => (c.name === col.name ? newCol : c)) : base.columns.map((c) => (c.name === col.name ? newCol : c)),
+          rows,
+        };
+      }
+      set({ ds });
+      return null;
+    },
+    deleteColumn: (name) => {
+      set((s) => ({
+        ds: { ...s.ds, columns: s.ds.columns.filter((c) => c.name !== name), rows: s.ds.rows.map(({ [name]: _x, ...r }) => r) },
+      }));
+      const ref: FieldRef = { kind: 'col', name };
+      commit((r) => ({
+        ...r,
+        filters: r.filters.filter((f) => f.field !== name),
+        pages: r.pages.map((p) => ({
+          ...p,
+          filters: p.filters.filter((f) => f.field !== name),
+          visuals: p.visuals.map((v) => removeRef(v, ref)),
+        })),
+      }));
+    },
+    setColumnType: (name, type) =>
+      set((s) => ({
+        ds: {
+          ...s.ds,
+          columns: s.ds.columns.map((c) => (c.name === name ? { ...c, type } : c)),
+          rows: s.ds.rows.map((r) => ({ ...r, [name]: coerce(r[name], type) })),
+        },
+      })),
+  };
+});
+
+function inferCalcType(vals: unknown[]): ColType {
+  const nn = vals.filter((v) => v !== null && v !== undefined);
+  if (nn.length && nn.every((v) => typeof v === 'number')) return 'number';
+  if (nn.length && nn.every((v) => typeof v === 'boolean')) return 'boolean';
+  return 'text';
+}
+
+/** Persist report + dataset to the browser (debounced). */
+export function startPersistence(): void {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  let lastDs = useStore.getState().ds;
+  useStore.subscribe((s) => {
+    if (!s.ready) return;
+    clearTimeout(t);
+    t = setTimeout(() => {
+      saveReportLocal(s.report);
+      if (s.ds !== lastDs) {
+        lastDs = s.ds;
+        void saveDatasetLocal(s.ds);
+      }
+    }, 400);
+  });
+  void saveDatasetLocal(lastDs);
+}
