@@ -31,19 +31,19 @@ export const VisualFrame = memo(function VisualFrame(props: Props) {
 
   return (
     <div
-      className={`vf flex h-full flex-col bg-white ${selected && editing ? 'vf-selected ring-2 ring-pbi-accent' : editing ? 'ring-1 ring-transparent hover:ring-slate-300' : ''} ${isText ? '' : 'shadow-[0_1px_2px_rgba(0,0,0,.1)]'}`}
+      className={`vf glass-card flex h-full flex-col ${selected && editing ? 'vf-selected ring-2 ring-accent' : editing ? 'ring-1 ring-transparent hover:ring-accent-ring' : ''}`}
       onMouseDownCapture={() => editing && useStore.getState().setUi({ selectedId: visual.id })}
       data-visual-id={visual.id}
       data-visual-type={visual.type}
     >
       <div className={`vf-handle flex h-6 shrink-0 items-center justify-between gap-2 px-2 ${showTitle ? '' : 'h-5'}`}>
-        <div className="truncate text-xs font-semibold text-pbi-ink">{showTitle ? title : ''}</div>
+        <div className="truncate text-xs font-semibold text-ink">{showTitle ? title : ''}</div>
         <div className="vf-actions flex items-center gap-0.5">
           {crossHere ? (
             <button
               onClick={() => onCross(null)}
               title="Clear selection"
-              className="flex items-center gap-1 rounded bg-pbi-accent px-1.5 py-0.5 text-[10px] font-medium text-white"
+              className="flex items-center gap-1 rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-white"
             >
               <FilterX size={11} /> Clear
             </button>
@@ -79,7 +79,7 @@ function IconBtn({ title, onClick, children }: { title: string; onClick: () => v
       aria-label={title}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClick}
-      className="rounded p-1 text-pbi-mute hover:bg-pbi-chrome hover:text-pbi-ink"
+      className="rounded p-1 text-mute hover:bg-chrome hover:text-ink"
     >
       {children}
     </button>

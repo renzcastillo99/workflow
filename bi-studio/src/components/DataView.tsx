@@ -22,8 +22,8 @@ export function DataView() {
 
   return (
     <div className="flex min-w-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col bg-white">
-        <div className="flex items-center justify-between border-b border-pbi-line px-3 py-2 text-xs">
+      <div className="glass flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-card">
+        <div className="flex items-center justify-between border-b border-line px-3 py-2 text-xs">
           <div>
             <b>{ds.name}</b> · {ds.rollup ? `${ds.rows.length.toLocaleString()} summary rows from ${ds.rollup.sourceRows.toLocaleString()} records` : `${ds.rows.length.toLocaleString()} rows`} · {vis.length} columns
           </div>
@@ -43,17 +43,17 @@ export function DataView() {
           <table className="border-collapse text-xs">
             <thead className="sticky top-0 z-10">
               <tr>
-                <th className="w-12 border-b border-r border-pbi-line bg-pbi-chrome px-2 py-1.5 text-right font-normal text-pbi-mute">#</th>
+                <th className="w-12 border-b border-r border-line bg-chrome px-2 py-1.5 text-right font-normal text-mute">#</th>
                 {vis.map((c) => (
                   <th
                     key={c.name}
                     onClick={() => setSelected(c.name)}
-                    className={`cursor-pointer whitespace-nowrap border-b border-r border-pbi-line px-2 py-1.5 text-left font-semibold ${selected === c.name ? 'bg-pbi-yellow/50' : 'bg-pbi-chrome hover:bg-[#E8E6E4]'}`}
+                    className={`cursor-pointer whitespace-nowrap border-b border-r border-line px-2 py-1.5 text-left font-semibold ${selected === c.name ? 'bg-accent-soft' : 'bg-chrome hover:bg-line'}`}
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <ColIcon type={c.type} />
                       {c.name}
-                      {c.calc ? <span className="rounded bg-white px-1 text-[10px] font-normal text-pbi-mute">fx</span> : null}
+                      {c.calc ? <span className="rounded bg-white px-1 text-[10px] font-normal text-mute">fx</span> : null}
                     </span>
                   </th>
                 ))}
@@ -61,10 +61,10 @@ export function DataView() {
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={i} className="hover:bg-[#F3F8FD]">
-                  <td className="border-b border-r border-pbi-line bg-[#FAF9F8] px-2 py-1 text-right text-pbi-mute">{page * PAGE + i + 1}</td>
+                <tr key={i} className="hover:bg-accent-soft/60">
+                  <td className="border-b border-r border-line bg-chrome px-2 py-1 text-right text-mute">{page * PAGE + i + 1}</td>
                   {vis.map((c) => (
-                    <td key={c.name} className={`whitespace-nowrap border-b border-r border-[#EDEBE9] px-2 py-1 ${c.type === 'number' ? 'text-right tabular-nums' : ''}`}>
+                    <td key={c.name} className={`whitespace-nowrap border-b border-r border-line px-2 py-1 ${c.type === 'number' ? 'text-right tabular-nums' : ''}`}>
                       {fmtCell(c, r[c.name])}
                     </td>
                   ))}
@@ -75,7 +75,7 @@ export function DataView() {
         </div>
       </div>
       {col ? <ColumnPanel key={col.name} col={col} onGone={() => setSelected(null)} onRenamed={setSelected} /> : (
-        <aside className="w-64 shrink-0 border-l border-pbi-line bg-white p-4 text-xs text-pbi-mute">Click a column header to see its properties, rename it, change its type or delete it.</aside>
+        <aside className="glass w-64 shrink-0 rounded-2xl border p-4 shadow-card text-xs text-mute">Click a column header to see its properties, rename it, change its type or delete it.</aside>
       )}
     </div>
   );
@@ -112,7 +112,7 @@ function ColumnPanel({ col, onGone, onRenamed }: { col: Column; onGone: () => vo
   };
 
   return (
-    <aside aria-label="Column properties" className="w-64 shrink-0 overflow-auto border-l border-pbi-line bg-white">
+    <aside aria-label="Column properties" className="glass w-64 shrink-0 overflow-auto rounded-2xl border shadow-card">
       <Section title="Column">
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} disabled={!!col.calc} className={inputCls} />
@@ -136,7 +136,7 @@ function ColumnPanel({ col, onGone, onRenamed }: { col: Column; onGone: () => vo
         </Field>
         {col.calc ? (
           <>
-            <div className="rounded bg-pbi-chrome p-2 font-mono text-[11px] break-words">{col.calc}</div>
+            <div className="rounded bg-chrome p-2 font-mono text-[11px] break-words">{col.calc}</div>
             <button className={btn} onClick={() => setUi({ dialog: { kind: 'column', name: col.name } })}>
               <Pencil size={12} /> Edit formula
             </button>
@@ -145,15 +145,15 @@ function ColumnPanel({ col, onGone, onRenamed }: { col: Column; onGone: () => vo
       </Section>
       <Section title="Profile">
         <dl className="grid grid-cols-2 gap-y-1 text-xs">
-          <dt className="text-pbi-mute">Distinct</dt>
+          <dt className="text-mute">Distinct</dt>
           <dd className="text-right">{stats.distinct.toLocaleString()}</dd>
-          <dt className="text-pbi-mute">Blank</dt>
+          <dt className="text-mute">Blank</dt>
           <dd className="text-right">{stats.blanks.toLocaleString()}</dd>
           {col.type === 'number' || col.type === 'date' ? (
             <>
-              <dt className="text-pbi-mute">Min</dt>
+              <dt className="text-mute">Min</dt>
               <dd className="text-right">{show(stats.min)}</dd>
-              <dt className="text-pbi-mute">Max</dt>
+              <dt className="text-mute">Max</dt>
               <dd className="text-right">{show(stats.max)}</dd>
             </>
           ) : null}

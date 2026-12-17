@@ -130,13 +130,13 @@ export function ShareDialog() {
 
   return (
     <Modal title="Share a copy" onClose={close} width={720}>
-      <p className="mb-3 text-xs text-pbi-mute">
+      <p className="mb-3 text-xs text-mute">
         Make one file for one audience, then send it however you like. Everything is made on this computer, and nothing is uploaded. Whoever you send it to opens it in BI Studio (Open) and sees it as a view-only report. Your own report is not changed.
       </p>
 
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <label className="min-w-[14rem] flex-1">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">Who is it for?</span>
+          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-mute">Who is it for?</span>
           <input className={inputCls} placeholder="e.g. Finance team, Sales – Luzon" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Who is it for" />
         </label>
         <button className={btn} disabled={!label.trim()} onClick={rememberPreset} title="Keep these choices so you can make the same kind of file again in one click">
@@ -145,13 +145,13 @@ export function ShareDialog() {
       </div>
       {presets.length ? (
         <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Saved audiences">
-          <span className="text-[11px] text-pbi-mute">Saved audiences:</span>
+          <span className="text-[11px] text-mute">Saved audiences:</span>
           {presets.map((pr) => (
-            <span key={pr.name} className="inline-flex items-center overflow-hidden rounded-full border border-pbi-line text-xs">
-              <button className="px-2.5 py-1 hover:bg-pbi-chrome" onClick={() => applyPreset(pr)}>
+            <span key={pr.name} className="inline-flex items-center overflow-hidden rounded-full border border-line text-xs">
+              <button className="px-2.5 py-1 hover:bg-chrome" onClick={() => applyPreset(pr)}>
                 {pr.name}
               </button>
-              <button className="px-1.5 py-1 text-pbi-mute hover:bg-pbi-chrome" aria-label={`Forget ${pr.name}`} onClick={() => dropPreset(pr.name)}>
+              <button className="px-1.5 py-1 text-mute hover:bg-chrome" aria-label={`Forget ${pr.name}`} onClick={() => dropPreset(pr.name)}>
                 <X size={11} />
               </button>
             </span>
@@ -159,35 +159,35 @@ export function ShareDialog() {
         </div>
       ) : null}
 
-      <fieldset className="mb-3 rounded border border-pbi-line p-3">
-        <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">1. Which pages</legend>
+      <fieldset className="mb-3 rounded border border-line p-3">
+        <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-mute">1. Which pages</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-1">
           {report.pages.map((pg) => (
             <label key={pg.id} className="flex cursor-pointer items-center gap-2 text-xs">
-              <input type="checkbox" className="h-4 w-4 accent-pbi-ink" checked={pageIds.includes(pg.id)} onChange={() => setPageIds((l) => toggle(l, pg.id))} />
-              {pg.name} <span className="text-pbi-mute">({pg.visuals.length})</span>
+              <input type="checkbox" className="h-4 w-4 accent-ink" checked={pageIds.includes(pg.id)} onChange={() => setPageIds((l) => toggle(l, pg.id))} />
+              {pg.name} <span className="text-mute">({pg.visuals.length})</span>
             </label>
           ))}
         </div>
       </fieldset>
 
-      <fieldset className="mb-3 rounded border border-pbi-line p-3">
-        <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">2. What data goes in the file</legend>
+      <fieldset className="mb-3 rounded border border-line p-3">
+        <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-mute">2. What data goes in the file</legend>
         <div className="space-y-2">
           {MODES.map((m) => (
-            <label key={m.id} className={`flex cursor-pointer items-start gap-2 rounded border p-2 text-xs ${data === m.id ? 'border-pbi-ink bg-pbi-yellow/20' : 'border-pbi-line'}`}>
-              <input type="radio" name="share-data" className="mt-0.5 accent-pbi-ink" checked={data === m.id} onChange={() => setData(m.id)} />
+            <label key={m.id} className={`flex cursor-pointer items-start gap-2 rounded border p-2 text-xs ${data === m.id ? 'border-ink bg-accent-soft' : 'border-line'}`}>
+              <input type="radio" name="share-data" className="mt-0.5 accent-ink" checked={data === m.id} onChange={() => setData(m.id)} />
               <span>
                 <span className="font-semibold">{m.title}</span>
-                <span className="block text-pbi-mute">{m.text}</span>
+                <span className="block text-mute">{m.text}</span>
               </span>
             </label>
           ))}
         </div>
         {data === 'rows' ? (
-          <div className="mt-3 rounded bg-pbi-chrome p-2.5">
+          <div className="mt-3 rounded bg-chrome p-2.5">
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">Keep only rows where…</span>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-mute">Keep only rows where…</span>
               <select
                 aria-label="Column that decides the rows"
                 className={inputCls}
@@ -211,12 +211,12 @@ export function ShareDialog() {
             ) : Array.isArray(values) ? (
               <div className="mt-2">
                 {values.length > 12 ? <input aria-label="Search values" className={`${inputCls} mb-1.5`} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
-                <div className="max-h-40 space-y-0.5 overflow-auto rounded border border-pbi-line bg-white p-1.5" role="group" aria-label="Values to keep">
+                <div className="max-h-40 space-y-0.5 overflow-auto rounded border border-line bg-white p-1.5" role="group" aria-label="Values to keep">
                   {shown.map(([v, n]) => (
-                    <label key={String(v)} className="flex cursor-pointer items-center gap-2 px-1 py-0.5 text-xs hover:bg-pbi-chrome">
-                      <input type="checkbox" className="h-4 w-4 accent-pbi-ink" checked={rowValues.includes(v)} onChange={() => setRowValues((l) => toggle(l, v))} />
+                    <label key={String(v)} className="flex cursor-pointer items-center gap-2 px-1 py-0.5 text-xs hover:bg-chrome">
+                      <input type="checkbox" className="h-4 w-4 accent-ink" checked={rowValues.includes(v)} onChange={() => setRowValues((l) => toggle(l, v))} />
                       <span className="flex-1">{String(v)}</span>
-                      <span className="text-pbi-mute">{n.toLocaleString()}</span>
+                      <span className="text-mute">{n.toLocaleString()}</span>
                     </label>
                   ))}
                 </div>
@@ -226,31 +226,31 @@ export function ShareDialog() {
         ) : null}
         {!summary ? (
           <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs">
-            <input type="checkbox" className="h-4 w-4 accent-pbi-ink" checked={onlyUsedColumns} onChange={(e) => setOnlyUsed(e.target.checked)} />
+            <input type="checkbox" className="h-4 w-4 accent-ink" checked={onlyUsedColumns} onChange={(e) => setOnlyUsed(e.target.checked)} />
             Leave out columns the chosen pages do not use
           </label>
         ) : null}
       </fieldset>
 
-      <fieldset className="mb-3 rounded border border-pbi-line p-3">
-        <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">3. Protection</legend>
+      <fieldset className="mb-3 rounded border border-line p-3">
+        <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-mute">3. Protection</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           <input type="password" autoComplete="new-password" aria-label="Password (optional)" className={inputCls} placeholder="Password (optional)" value={pw} onChange={(e) => setPw(e.target.value)} />
           <input type="password" autoComplete="new-password" aria-label="Repeat the password" className={inputCls} placeholder="Repeat the password" value={pw2} onChange={(e) => setPw2(e.target.value)} disabled={!pw} />
         </div>
         {pwProblem ? <p className="mt-1 text-xs text-red-700">{pwProblem}</p> : null}
-        <p className="mt-1.5 text-[11px] text-pbi-mute">
+        <p className="mt-1.5 text-[11px] text-mute">
           With a password the whole file is locked with AES-256 encryption, so even the report name and column names are hidden. There is no way to recover a lost password, so keep it somewhere safe and send it separately from the file.
         </p>
         {!summary ? (
           <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs">
-            <input type="checkbox" className="h-4 w-4 accent-pbi-ink" checked={allowCopy} onChange={(e) => setAllowCopy(e.target.checked)} />
+            <input type="checkbox" className="h-4 w-4 accent-ink" checked={allowCopy} onChange={(e) => setAllowCopy(e.target.checked)} />
             Let them make their own editable copy
           </label>
         ) : null}
       </fieldset>
 
-      <div className="mb-3 rounded border border-pbi-line bg-pbi-chrome p-2.5 text-xs" aria-live="polite" data-testid="share-plan">
+      <div className="mb-3 rounded border border-line bg-chrome p-2.5 text-xs" aria-live="polite" data-testid="share-plan">
         <div className="mb-1 font-semibold">What leaves your computer</div>
         {p ? (
           <ul className="list-inside list-disc space-y-0.5">
@@ -262,7 +262,7 @@ export function ShareDialog() {
             ) : (
               <li>
                 {p.rows.length.toLocaleString()} of {p.totalRows.toLocaleString()} rows, {p.columns.length} of {p.totalColumns} columns
-                {p.columns.length ? <span className="text-pbi-mute"> ({p.columns.map((c) => c.name).join(', ')})</span> : null}
+                {p.columns.length ? <span className="text-mute"> ({p.columns.map((c) => c.name).join(', ')})</span> : null}
               </li>
             )}
             <li>{pw ? 'Locked with your password' : 'No password: anyone who gets the file can open it'}</li>

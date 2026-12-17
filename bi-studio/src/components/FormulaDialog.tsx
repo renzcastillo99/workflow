@@ -141,17 +141,17 @@ export function FormulaDialog() {
         </div>
 
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">Insert</div>
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-mute">Insert</div>
           <div className="flex flex-wrap gap-1">
             {FUNCS.filter(([f]) => !isColumn || !['COUNTROWS()', 'CALCULATE(', 'DIVIDE(SUM('].includes(f)).map(([f, tip]) => (
-              <button key={f} title={tip} onClick={() => insert(f.endsWith('(') ? f + ')' : f)} className="rounded bg-pbi-chrome px-1.5 py-0.5 font-mono text-[11px] hover:bg-pbi-line">
+              <button key={f} title={tip} onClick={() => insert(f.endsWith('(') ? f + ')' : f)} className="rounded bg-chrome px-1.5 py-0.5 font-mono text-[11px] hover:bg-line">
                 {f.replace(/\($/, '()')}
               </button>
             ))}
           </div>
           <div className="mt-2 flex max-h-20 flex-wrap gap-1 overflow-auto">
             {ds.columns.filter((c) => !c.hidden).map((c) => (
-              <button key={c.name} onClick={() => insert(`[${c.name}]`)} className="rounded border border-pbi-line px-1.5 py-0.5 text-[11px] hover:bg-pbi-chrome">
+              <button key={c.name} onClick={() => insert(`[${c.name}]`)} className="rounded border border-line px-1.5 py-0.5 text-[11px] hover:bg-chrome">
                 [{c.name}]
               </button>
             ))}
@@ -159,20 +159,20 @@ export function FormulaDialog() {
               ? report.measures
                   .filter((m) => m.id !== draftId)
                   .map((m) => (
-                    <button key={m.id} onClick={() => insert(`[${m.name}]`)} className="rounded border border-pbi-yellow bg-pbi-yellow/10 px-1.5 py-0.5 text-[11px] hover:bg-pbi-yellow/30">
+                    <button key={m.id} onClick={() => insert(`[${m.name}]`)} className="rounded border border-accent bg-accent-soft px-1.5 py-0.5 text-[11px] hover:bg-accent-soft">
                       [{m.name}]
                     </button>
                   ))
               : null}
           </div>
-          <p className="mt-2 text-[11px] leading-snug text-pbi-mute">
+          <p className="mt-2 text-[11px] leading-snug text-mute">
             {isColumn
               ? 'Use [Column] names with + − × ÷, IF, YEAR, UPPER and friends. Result is stored in a new column.'
               : 'Aggregates take any row formula, e.g. SUM([Units] * [Unit Price]). ALL() inside CALCULATE ignores the visual’s grouping but keeps slicers and filters, so DIVIDE(SUM([Revenue]), CALCULATE(SUM([Revenue]), ALL())) is the share of total.'}
           </p>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-pbi-line pt-3">
+        <div className="flex justify-end gap-2 border-t border-line pt-3">
           <button className={btn} onClick={close}>
             Cancel
           </button>

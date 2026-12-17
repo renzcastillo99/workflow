@@ -12,6 +12,7 @@ import { AutoDashboard } from './components/AutoDashboard';
 import { ChatPanel } from './components/ChatPanel';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SqlDialog } from './components/SqlDialog';
+import { Welcome } from './components/Welcome';
 import { SummaryImportDialog } from './components/SummaryImportDialog';
 import { useSummary } from './summaryStore';
 import { ShareDialog } from './components/ShareDialog';
@@ -39,6 +40,7 @@ export function App() {
   const share = useStore((s) => s.share);
   const unlock = useStore((s) => s.unlock);
   const viewing = useStore((s) => s.viewing);
+  const welcome = useStore((s) => s.welcome);
   const sqlOpen = useSql((s) => s.session !== null);
   const summaryOpen = useSummary((s) => s.file !== null);
   const fileActions = useFileActions();
@@ -88,7 +90,7 @@ export function App() {
     };
   }, []);
 
-  if (!ready) return <div className="flex h-full items-center justify-center text-sm text-pbi-mute">Loading…</div>;
+  if (!ready) return <div className="flex h-full items-center justify-center text-sm text-mute">Loading…</div>;
 
   return (
     <div
@@ -111,7 +113,7 @@ export function App() {
     >
       <TopBar fileActions={fileActions} />
       {viewing ? <ViewerBanner /> : null}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 gap-3 p-3">
         <LeftRail />
         {view === 'report' ? (
           <>
@@ -132,15 +134,16 @@ export function App() {
       {share ? <ShareDialog /> : null}
       {unlock !== null ? <UnlockDialog text={unlock} /> : null}
       {sqlOpen ? <SqlDialog confirmReplace={fileActions.confirmReplace} /> : null}
+      {welcome && !viewing ? <Welcome fileActions={fileActions} /> : null}
       {summaryOpen ? <SummaryImportDialog confirmReplace={fileActions.confirmReplace} /> : null}
       {viewing ? null : <ChatPanel />}
       {toast ? (
-        <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-pbi-ink px-4 py-2.5 text-xs text-white shadow-lg">
+        <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-ink px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}
         </div>
       ) : null}
       {dragging ? (
-        <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center border-4 border-dashed border-pbi-accent bg-white/80 text-lg font-semibold text-pbi-accent">
+        <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center border-4 border-dashed border-accent bg-white/80 text-lg font-semibold text-accent">
           Drop a CSV, Excel, SQL or report file to open it
         </div>
       ) : null}

@@ -105,22 +105,22 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
           {reason}
         </div>
       ) : null}
-      <p className="mb-3 text-xs text-pbi-mute">
+      <p className="mb-3 text-xs text-mute">
         This file ({mb(file.size)}) is read once, in this tab; nothing is uploaded. Instead of keeping every record, BI Studio keeps <b>one row for each combination of the “Group by” columns</b>, with the totals of the “Add up” columns. Totals, averages, minimums, maximums and counts stay exact for any grouping coarser than the one you pick here.
         What you give up: single records (no median, no distinct count of a number, no filtering by a total).
       </p>
 
       {!prop && !error ? (
-        <div className="flex items-center gap-2 py-6 text-xs text-pbi-mute">
+        <div className="flex items-center gap-2 py-6 text-xs text-mute">
           <Loader2 size={14} className="animate-spin" /> Looking at the first rows…
         </div>
       ) : null}
 
       {prop ? (
         <>
-          <div className="max-h-[320px] overflow-auto rounded border border-pbi-line">
+          <div className="max-h-[320px] overflow-auto rounded border border-line">
             <table className="w-full text-xs" aria-label="Columns">
-              <thead className="sticky top-0 bg-pbi-chrome">
+              <thead className="sticky top-0 bg-chrome">
                 <tr>
                   <th className="px-2 py-1 text-left font-semibold">Column</th>
                   <th className="px-2 py-1 text-left font-semibold">Looks like</th>
@@ -131,17 +131,17 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
               </thead>
               <tbody>
                 {plan.map((p, i) => (
-                  <tr key={i} className="border-t border-pbi-line">
+                  <tr key={i} className="border-t border-line">
                     <td className="whitespace-nowrap px-2 py-1 font-medium">{p.name}</td>
-                    <td className="px-2 py-1 text-pbi-mute">{p.type}</td>
-                    <td className="max-w-[160px] truncate px-2 py-1 text-pbi-mute">{prop.sample.find((r) => r[i])?.[i] ?? ''}</td>
+                    <td className="px-2 py-1 text-mute">{p.type}</td>
+                    <td className="max-w-[160px] truncate px-2 py-1 text-mute">{prop.sample.find((r) => r[i])?.[i] ?? ''}</td>
                     <td className="px-2 py-1">
                       <select
                         aria-label={`What to do with ${p.name}`}
                         value={p.role}
                         disabled={running}
                         onChange={(e) => set(i, { role: e.target.value as Role })}
-                        className="rounded border border-pbi-line bg-white px-1.5 py-1 text-xs"
+                        className="rounded border border-line bg-white px-1.5 py-1 text-xs"
                       >
                         {(['group', ...(p.type === 'number' ? ['sum'] : []), 'skip'] as Role[]).map((r) => (
                           <option key={r} value={r}>
@@ -152,7 +152,7 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
                     </td>
                     <td className="px-2 py-1">
                       {p.type === 'date' && p.role === 'group' ? (
-                        <select aria-label={`Date step for ${p.name}`} value={p.step ?? 'month'} disabled={running} onChange={(e) => set(i, { step: e.target.value as Grain })} className="rounded border border-pbi-line bg-white px-1.5 py-1 text-xs">
+                        <select aria-label={`Date step for ${p.name}`} value={p.step ?? 'month'} disabled={running} onChange={(e) => set(i, { step: e.target.value as Grain })} className="rounded border border-line bg-white px-1.5 py-1 text-xs">
                           {STEPS.map((s) => (
                             <option key={s} value={s}>
                               {STEP_LABEL[s]}
@@ -167,7 +167,7 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
             </table>
           </div>
 
-          <div className="mt-2 space-y-1 text-xs text-pbi-mute" aria-live="polite">
+          <div className="mt-2 space-y-1 text-xs text-mute" aria-live="polite">
             <div>
               About {estRows.toLocaleString()} records (estimated from the file size). The first {sampleN.toLocaleString()} already make {groups === null ? '–' : groups.toLocaleString()} different groups; the limit is {MAX_GROUPS.toLocaleString()}.
             </div>
@@ -183,10 +183,10 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
 
       {running ? (
         <div className="mt-3" role="status" aria-label="Progress">
-          <div className="h-2 overflow-hidden rounded bg-pbi-chrome">
-            <div className="h-full bg-pbi-accent transition-[width]" style={{ width: `${Math.round(progress.done * 100)}%` }} />
+          <div className="h-2 overflow-hidden rounded bg-chrome">
+            <div className="h-full bg-accent transition-[width]" style={{ width: `${Math.round(progress.done * 100)}%` }} />
           </div>
-          <div className="mt-1 text-[11px] text-pbi-mute">
+          <div className="mt-1 text-[11px] text-mute">
             {Math.round(progress.done * 100)}% · {progress.rows.toLocaleString()} records read · {progress.groups.toLocaleString()} groups · {secs(elapsed)}
             {eta !== null ? ` · about ${secs(eta)} left` : ''}
           </div>

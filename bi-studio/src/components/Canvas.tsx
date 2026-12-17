@@ -41,7 +41,7 @@ export function Canvas() {
 
   return (
     <div
-      className="canvas-wrap relative flex-1 overflow-auto bg-[#E6E6E6] p-4"
+      className="canvas-wrap relative flex-1 overflow-auto p-5"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && editing) useStore.getState().setUi({ selectedId: null });
       }}
@@ -49,7 +49,7 @@ export function Canvas() {
       <div
         id="print-page"
         ref={containerRef as React.RefObject<HTMLDivElement>}
-        className={`mx-auto min-h-[640px] max-w-[1400px] bg-[#FAFAFA] p-1 shadow-md ${editing ? 'edit-mode' : ''}`}
+        className={`mx-auto min-h-[640px] max-w-[1400px] p-1 ${editing ? 'edit-mode' : ''}`}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget && editing) useStore.getState().setUi({ selectedId: null });
         }}
@@ -82,9 +82,9 @@ export function Canvas() {
           </GridLayout>
         ) : null}
         {!hasVisuals ? (
-          <div className="flex h-[560px] flex-col items-center justify-center gap-2 text-center text-pbi-mute">
+          <div className="flex h-[560px] flex-col items-center justify-center gap-2 text-center text-mute">
             <MousePointerClick size={28} />
-            <div className="text-sm font-semibold text-pbi-ink">This page is empty</div>
+            <div className="text-sm font-semibold text-ink">This page is empty</div>
             <div className="max-w-xs text-xs">
               Pick a visual from the <b>Insert</b> bar above, then tick fields in the <b>Data</b> pane to fill it.
             </div>

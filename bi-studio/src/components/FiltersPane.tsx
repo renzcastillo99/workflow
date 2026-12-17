@@ -20,23 +20,23 @@ export function FiltersPane() {
       {visual?.filters?.length ? (
         <Section title="Filters on this visual">
           {visual.filters.map((f) => (
-            <div key={f.id} className="flex items-center gap-1.5 rounded border border-pbi-accent bg-[#F3F8FD] px-2 py-1.5 text-xs">
+            <div key={f.id} className="flex items-center gap-1.5 rounded border border-accent bg-accent-soft/60 px-2 py-1.5 text-xs">
               <span className="flex-1">{describeFilter(f, ds)}</span>
               <button
                 aria-label={`Remove visual filter ${f.field}`}
                 onClick={() => useStore.getState().updateVisual(visual.id, (v) => ({ ...v, filters: v.filters?.filter((x) => x.id !== f.id) }))}
-                className="text-pbi-mute hover:text-pbi-ink"
+                className="text-mute hover:text-ink"
               >
                 <X size={13} />
               </button>
             </div>
           ))}
-          <p className="text-[11px] text-pbi-mute">These apply to this chart only (they came from a question you asked). Remove one to show all the data.</p>
+          <p className="text-[11px] text-mute">These apply to this chart only (they came from a question you asked). Remove one to show all the data.</p>
         </Section>
       ) : null}
       <FilterGroup title="Filters on this page" scope="page" filters={page.filters} ds={ds} />
       <FilterGroup title="Filters on all pages" scope="report" filters={report.filters} ds={ds} />
-      <p className="px-3 py-3 text-[11px] text-pbi-mute">
+      <p className="px-3 py-3 text-[11px] text-mute">
         Slicers and clicking a chart also filter the page. Click the same bar again to clear a chart selection.
       </p>
     </div>
@@ -70,7 +70,7 @@ function FilterGroup({ title, scope, filters, ds }: { title: string; scope: 'pag
         aria-label={`Add filter field (${scope})`}
         value=""
         onChange={(e) => e.target.value && add(e.target.value)}
-        className={`${inputCls} text-pbi-mute`}
+        className={`${inputCls} text-mute`}
       >
         <option value="">+ Add data field here</option>
         {ds.columns.filter((c) => !c.hidden && !c.rollMeasure).map((c) => (
@@ -87,11 +87,11 @@ function FilterCard({ f, ds, onChange, onRemove }: { f: Filter; ds: Dataset; onC
   const col = ds.columns.find((c) => c.name === f.field);
   const active = f.kind === 'in' ? !!f.values?.length : f.min != null || f.max != null;
   return (
-    <div className={`rounded border px-2 py-1.5 ${active ? 'border-pbi-accent bg-[#F3F8FD]' : 'border-pbi-line'}`}>
+    <div className={`rounded border px-2 py-1.5 ${active ? 'border-accent bg-accent-soft/60' : 'border-line'}`}>
       <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold">
         {col ? <ColIcon type={col.type} /> : null}
         <span className="flex-1 truncate">{f.field}</span>
-        <button onClick={onRemove} aria-label={`Remove filter ${f.field}`} className="text-pbi-mute hover:text-pbi-ink">
+        <button onClick={onRemove} aria-label={`Remove filter ${f.field}`} className="text-mute hover:text-ink">
           <X size={13} />
         </button>
       </div>
@@ -124,23 +124,23 @@ function ListEditor({ f, ds, col, onChange }: { f: Filter; ds: Dataset; col: Col
       {items.length > 8 ? <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className={`${inputCls} mb-1`} /> : null}
       <div className="max-h-40 overflow-auto">
         {shown.map(([k, l]) => (
-          <label key={String(k)} className="flex cursor-pointer items-center gap-2 px-1 py-0.5 hover:bg-pbi-chrome">
+          <label key={String(k)} className="flex cursor-pointer items-center gap-2 px-1 py-0.5 hover:bg-chrome">
             <input
               type="checkbox"
               checked={sel.includes(k)}
               onChange={() => onChange({ values: sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k] })}
-              className="accent-pbi-ink"
+              className="accent-ink"
             />
             <span className="truncate">{l}</span>
           </label>
         ))}
       </div>
       {sel.length ? (
-        <button onClick={() => onChange({ values: [] })} className="mt-1 text-pbi-accent hover:underline">
+        <button onClick={() => onChange({ values: [] })} className="mt-1 text-accent hover:underline">
           Clear ({sel.length})
         </button>
       ) : (
-        <div className="mt-1 text-[11px] text-pbi-mute">Nothing ticked = all values</div>
+        <div className="mt-1 text-[11px] text-mute">Nothing ticked = all values</div>
       )}
     </div>
   );
@@ -155,12 +155,12 @@ function RangeEditor({ f, col, onChange }: { f: Filter; col: Column; onChange: (
   };
   const show = (n: number | null | undefined) => (n == null ? '' : isDate ? toISODate(n) : String(n));
   const type = isDate ? 'date' : 'number';
-  if (col.type !== 'number' && col.type !== 'date') return <div className="text-[11px] text-pbi-mute">Range filters need a number or date column.</div>;
+  if (col.type !== 'number' && col.type !== 'date') return <div className="text-[11px] text-mute">Range filters need a number or date column.</div>;
   return (
     <div className="grid grid-cols-2 gap-1.5 text-xs">
       <input type={type} aria-label={`${f.field} from`} value={show(f.min)} onChange={(e) => onChange({ min: conv(e.target.value) })} className={inputCls} />
       <input type={type} aria-label={`${f.field} to`} value={show(f.max)} onChange={(e) => onChange({ max: conv(e.target.value) })} className={inputCls} />
-      <span className="col-span-2 text-[11px] text-pbi-mute">Leave a side empty for no limit.</span>
+      <span className="col-span-2 text-[11px] text-mute">Leave a side empty for no limit.</span>
     </div>
   );
 }

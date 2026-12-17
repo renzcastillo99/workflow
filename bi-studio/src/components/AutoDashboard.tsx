@@ -42,7 +42,7 @@ const DesignPreview = memo(function DesignPreview({ design, ds, base, currency }
   const height = page.visuals.reduce((m, v) => Math.max(m, v.y + v.h), 0) * (ROW_H + GAP) + GAP;
 
   return (
-    <div ref={box} className="relative w-full overflow-hidden bg-[#FAFAFA]" style={{ height: height * scale }} aria-hidden="true">
+    <div ref={box} className="relative w-full overflow-hidden bg-paper" style={{ height: height * scale }} aria-hidden="true">
       <div className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ width: PREVIEW_W, height, transform: `scale(${scale})` }}>
         {page.visuals.map((v) => (
           <div
@@ -106,12 +106,12 @@ export function AutoDashboard() {
   return (
     <Modal title="Auto-dashboard" onClose={close} width={1280}>
       <div className="mb-3 flex items-start gap-2">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-pbi-yellow">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent">
           <WandSparkles size={17} />
         </span>
         <div>
           <div className="text-sm font-semibold">I read your data and drafted three dashboards.</div>
-          <div className="text-xs text-pbi-mute">
+          <div className="text-xs text-mute">
             A rule-based analyst, not a chatbot: it works out what each column means, writes the measures and picks the charts. It runs in your browser, so your data never leaves this
             computer. Pick the design you like. Everything stays editable.
           </div>
@@ -119,11 +119,11 @@ export function AutoDashboard() {
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[1.25fr_1fr]">
-        <section className="rounded border border-pbi-line p-3" aria-label="What I found">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-pbi-mute">What I found</h3>
+        <section className="rounded border border-line p-3" aria-label="What I found">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-mute">What I found</h3>
           <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
             <label className="block">
-              <span className="mb-0.5 block text-pbi-mute">Main number to track</span>
+              <span className="mb-0.5 block text-mute">Main number to track</span>
               <select
                 aria-label="Main number to track"
                 className={inputCls}
@@ -140,7 +140,7 @@ export function AutoDashboard() {
               </select>
             </label>
             <label className="block">
-              <span className="mb-0.5 block text-pbi-mute">Date for trends</span>
+              <span className="mb-0.5 block text-mute">Date for trends</span>
               <select
                 aria-label="Date for trends"
                 className={inputCls}
@@ -156,11 +156,11 @@ export function AutoDashboard() {
               </select>
             </label>
             <label className="block">
-              <span className="mb-0.5 block text-pbi-mute">Currency symbol</span>
+              <span className="mb-0.5 block text-mute">Currency symbol</span>
               <input aria-label="Currency symbol" className={inputCls} maxLength={4} value={cfg.currency} onChange={(e) => setCfg({ ...cfg, currency: e.target.value })} />
             </label>
             <div>
-              <span className="mb-0.5 block text-pbi-mute">Data</span>
+              <span className="mb-0.5 block text-mute">Data</span>
               <div className="py-1.5">
                 {p.rows.toLocaleString()} rows, {ds.columns.length} columns{a.date ? `, ${p.months || p.days} ${p.months ? 'months' : 'days'} of history` : ''}
               </div>
@@ -168,11 +168,11 @@ export function AutoDashboard() {
           </div>
           {dimNames.length ? (
             <fieldset className="mt-2 text-xs">
-              <legend className="mb-1 text-pbi-mute">Break it down by</legend>
+              <legend className="mb-1 text-mute">Break it down by</legend>
               <div className="flex flex-wrap gap-1.5">
                 {dimNames.slice(0, 10).map((n) => (
-                  <label key={n} className={`flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${chosenDims.has(n) ? 'border-pbi-accent bg-blue-50' : 'border-pbi-line'}`}>
-                    <input type="checkbox" className="accent-pbi-accent" checked={chosenDims.has(n)} onChange={() => toggleDim(n)} />
+                  <label key={n} className={`flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${chosenDims.has(n) ? 'border-accent bg-blue-50' : 'border-line'}`}>
+                    <input type="checkbox" className="accent-accent" checked={chosenDims.has(n)} onChange={() => toggleDim(n)} />
                     {n}
                   </label>
                 ))}
@@ -188,20 +188,20 @@ export function AutoDashboard() {
           ) : null}
         </section>
 
-        <section className="rounded border border-pbi-line p-3" aria-label="Key findings">
-          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-pbi-mute">
+        <section className="rounded border border-line p-3" aria-label="Key findings">
+          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-mute">
             <Lightbulb size={13} /> Key findings
           </h3>
           <ul className="space-y-1.5 text-xs">
             {a.insights.map((t) => (
               <li key={t} className="flex gap-1.5">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-pbi-accent" />
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                 {t}
               </li>
             ))}
           </ul>
           <details className="mt-2 text-xs">
-            <summary className="flex cursor-pointer items-center gap-1.5 text-pbi-mute">
+            <summary className="flex cursor-pointer items-center gap-1.5 text-mute">
               <Sigma size={13} /> {a.measures.length} DAX measures written for you
             </summary>
             <ul className="mt-1 max-h-32 space-y-0.5 overflow-auto font-mono text-[11px]">
@@ -216,7 +216,7 @@ export function AutoDashboard() {
       </div>
 
       {hasContent ? (
-        <div className="mt-3 flex items-center gap-4 rounded bg-pbi-chrome px-3 py-2 text-xs" role="radiogroup" aria-label="Where to put the design">
+        <div className="mt-3 flex items-center gap-4 rounded bg-chrome px-3 py-2 text-xs" role="radiogroup" aria-label="Where to put the design">
           <span className="font-semibold">This report already has visuals:</span>
           <label className="flex cursor-pointer items-center gap-1.5">
             <input type="radio" name="mode" checked={mode === 'append'} onChange={() => setMode('append')} /> Add the design as new pages
@@ -228,27 +228,27 @@ export function AutoDashboard() {
       ) : null}
 
       {sampled ? (
-        <p className="mt-3 text-xs text-pbi-mute" role="note">
+        <p className="mt-3 text-xs text-mute" role="note">
           Your data has {ds.rows.length.toLocaleString()} rows. These previews use an evenly spaced sample of {previewDs.rows.length.toLocaleString()} so they appear quickly, so totals in the thumbnails
           are smaller than your real ones. The design you pick is built on every row.
         </p>
       ) : null}
       <div className={`mt-3 grid gap-3 lg:grid-cols-3 ${stale ? 'opacity-60' : ''}`}>
         {a.designs.map((d, i) => (
-          <article key={d.id} className="flex flex-col overflow-hidden rounded border border-pbi-line bg-white shadow-sm" aria-label={`${d.name} design`}>
-            <div className="border-b border-pbi-line">
+          <article key={d.id} className="flex flex-col overflow-hidden rounded border border-line bg-white shadow-sm" aria-label={`${d.name} design`}>
+            <div className="border-b border-line">
               <DesignPreview design={d} ds={previewDs} base={report} currency={deferred.currency} />
             </div>
             <div className="flex flex-1 flex-col gap-1 p-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold">{d.name}</h3>
-                {i === 0 ? <span className="rounded bg-pbi-yellow px-1.5 py-0.5 text-[10px] font-semibold">Recommended</span> : null}
-                <span className="ml-auto flex items-center gap-1 text-[11px] text-pbi-mute">
+                {i === 0 ? <span className="rounded bg-sun/70 px-2 py-0.5 text-[10px] font-semibold text-ink">Recommended</span> : null}
+                <span className="ml-auto flex items-center gap-1 text-[11px] text-mute">
                   <LayoutDashboard size={12} /> {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}
                 </span>
               </div>
-              <p className="flex-1 text-xs text-pbi-mute">{d.tagline}</p>
-              {d.pages.length > 1 ? <p className="text-[11px] text-pbi-mute">{d.pages.map((pg) => pg.name).join(' · ')}</p> : null}
+              <p className="flex-1 text-xs text-mute">{d.tagline}</p>
+              {d.pages.length > 1 ? <p className="text-[11px] text-mute">{d.pages.map((pg) => pg.name).join(' · ')}</p> : null}
               <button className={`${btnPrimary} mt-1 justify-center`} onClick={() => use(d)}>
                 <Check size={14} /> Use this design
               </button>

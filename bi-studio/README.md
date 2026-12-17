@@ -179,6 +179,10 @@ Measured:
 
 The 20-million-row run was **not** done in a browser with a 1.5 GB file; from the 3-million measurement a browser would be expected to take a few minutes, but that is an estimate. At most **500,000 groups** are kept: if the group-by columns make more, the import stops and says to group by fewer columns or use a coarser date step. A file that has to keep one row per record (for example an ID in "Group by") gains nothing from this. Dates cannot be cut finer later, and the first and last month of a summary are judged "partial" from the real first and last day recorded at import.
 
+## The look: calm, translucent, welcoming
+
+The interface uses frosted-glass panels (translucent white with a soft blur) floating over a pastel backdrop, with an indigo accent and warm paper tones. On your first visit a **Welcome** screen offers the four ways to start: import your data, explore the sample, summarise a very big file, or open a saved report. Click the logo (top left) any time to bring it back. Reduced-motion settings are respected, browsers without blur support fall back to solid panels, and printing always produces a plain white page.
+
 ## Formula language
 
 A subset of DAX. `[Name]` is a column or a measure.

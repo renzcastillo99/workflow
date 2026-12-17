@@ -69,12 +69,14 @@ interface State {
   share: boolean;
   /** Text of a password-protected share file waiting for its password. */
   unlock: string | null;
+  /** The welcome screen (shown on a first visit, and from the logo). */
+  welcome: boolean;
   viewing: Viewing | null;
 
   // plumbing
   init: () => Promise<void>;
   notify: (msg: string) => void;
-  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard' | 'history' | 'share' | 'unlock'>>) => void;
+  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard' | 'history' | 'share' | 'unlock' | 'welcome'>>) => void;
   /** Open a share file read-only. The person's own report is kept aside and returns on exit. */
   openShared: (p: SharePayload) => void;
   exitViewer: () => void;
@@ -159,6 +161,9 @@ function renameRefs(r: Report, from: string, to: string): Report {
   };
 }
 
+/** Set once the welcome screen has been seen, so it greets a first visit and then stays out of the way. */
+export const WELCOME_KEY = 'bi-studio:welcome:v1';
+
 export const useStore = create<State>((set, get) => {
   const page = () => {
     const s = get();
@@ -194,13 +199,20 @@ export const useStore = create<State>((set, get) => {
     history: false,
     share: false,
     unlock: null,
+    welcome: false,
     viewing: null,
 
     init: async () => {
       const [ds, rep] = [await loadDatasetLocal(), loadReportLocal()];
       if (ds && rep?.pages?.length) get().loadAll(ds, rep);
       else get().loadSample();
-      set({ ready: true });
+      let seen = true;
+      try {
+        seen = localStorage.getItem(WELCOME_KEY) !== null;
+      } catch {
+        /* private mode: just show it once per visit */
+      }
+      set({ ready: true, welcome: !seen });
     },
     notify: (toast) => {
       set({ toast });

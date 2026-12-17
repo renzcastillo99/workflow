@@ -51,7 +51,7 @@ export function HistoryDialog() {
 
   return (
     <Modal title="Version history" onClose={close} width={640}>
-      <p className="mb-3 text-xs text-pbi-mute">
+      <p className="mb-3 text-xs text-mute">
         Versions are kept in this browser, with the data they were built on. Restoring never throws anything away: your current report is saved
         first, so you can always come back to it here.
       </p>
@@ -69,20 +69,20 @@ export function HistoryDialog() {
       </form>
 
       {versions === null ? (
-        <div className="py-6 text-center text-xs text-pbi-mute">Loading…</div>
+        <div className="py-6 text-center text-xs text-mute">Loading…</div>
       ) : versions.length === 0 ? (
-        <div className="rounded border border-dashed border-pbi-line py-8 text-center text-xs text-pbi-mute">
+        <div className="rounded border border-dashed border-line py-8 text-center text-xs text-mute">
           <History className="mx-auto mb-2" size={20} />
           No versions yet. Save one above. BI Studio also saves one automatically every few minutes of editing, and before it replaces your report.
         </div>
       ) : (
-        <ul className="divide-y divide-pbi-line rounded border border-pbi-line" aria-label="Saved versions">
+        <ul className="divide-y divide-line rounded border border-line" aria-label="Saved versions">
           {versions.map((v) => {
             const same = `${v.hash}|${v.dsKey}` === nowHash;
             const change = describeChange(current, v.stats);
             return (
               <li key={v.id} className="flex items-start gap-3 px-3 py-2.5" data-testid="version-row">
-                <span className={`mt-0.5 ${v.kind === 'manual' ? 'text-pbi-ink' : 'text-pbi-mute'}`} title={v.kind === 'manual' ? 'Saved by you' : 'Saved automatically'}>
+                <span className={`mt-0.5 ${v.kind === 'manual' ? 'text-ink' : 'text-mute'}`} title={v.kind === 'manual' ? 'Saved by you' : 'Saved automatically'}>
                   {v.kind === 'manual' ? <Bookmark size={15} /> : <Clock size={15} />}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -104,10 +104,10 @@ export function HistoryDialog() {
                   ) : (
                     <div className="truncate text-xs font-semibold">{v.name}</div>
                   )}
-                  <div className="mt-0.5 text-[11px] text-pbi-mute" title={new Date(v.at).toLocaleString()}>
+                  <div className="mt-0.5 text-[11px] text-mute" title={new Date(v.at).toLocaleString()}>
                     {ago(v.at, now)} · {v.stats.pages} {v.stats.pages === 1 ? 'page' : 'pages'} · {v.stats.visuals} visuals · {v.stats.measures} measures · {v.stats.rows.toLocaleString()} rows
                   </div>
-                  <div className="mt-0.5 text-[11px] text-pbi-mute">
+                  <div className="mt-0.5 text-[11px] text-mute">
                     {same ? 'Identical to what you have now' : change ? `Restoring changes: ${change}` : 'Same size as now; the layout or formatting differs'}
                   </div>
                 </div>

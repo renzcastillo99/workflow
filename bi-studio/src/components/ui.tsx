@@ -8,36 +8,36 @@ export function Modal({ title, onClose, children, width = 560 }: { title: string
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onMouseDown={onClose}>
+    <div className="fade-in fixed inset-0 z-50 flex items-center justify-center bg-[#2b2a33]/40 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-label={title}
-        className="max-h-[90vh] w-full overflow-auto rounded-md bg-white shadow-2xl"
+        className="pop-in max-h-[90vh] w-full overflow-auto glass-strong rounded-2xl shadow-pop"
         style={{ maxWidth: width }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-pbi-line px-4 py-3">
-          <h2 className="text-sm font-semibold">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="rounded p-1 text-pbi-mute hover:bg-pbi-chrome">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/60 bg-white/60 px-5 py-3.5 backdrop-blur-xl">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
+          <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-mute hover:bg-chrome hover:text-ink">
             <X size={16} />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="p-5">{children}</div>
       </div>
     </div>
   );
 }
 
 export const btn =
-  'inline-flex items-center gap-1.5 rounded border border-pbi-line bg-white px-2.5 py-1.5 text-xs hover:bg-pbi-chrome disabled:opacity-40 disabled:hover:bg-white';
+  'inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium shadow-[0_1px_0_rgba(60,50,90,.04)] hover:border-accent-ring hover:bg-accent-soft disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-white';
 export const btnPrimary =
-  'inline-flex items-center gap-1.5 rounded bg-pbi-yellow px-3 py-1.5 text-xs font-semibold text-pbi-ink hover:brightness-95 disabled:opacity-40';
-export const inputCls = 'w-full rounded border border-pbi-line bg-white px-2 py-1.5 text-xs outline-none focus:border-pbi-accent focus:ring-1 focus:ring-pbi-accent';
+  'inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_2px_6px_rgba(91,91,214,.3)] hover:bg-accent-hover disabled:opacity-40 disabled:shadow-none';
+export const inputCls = 'w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs outline-none placeholder:text-mute/70 focus:border-accent focus:ring-2 focus:ring-accent-ring';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">{label}</span>
+      <span className="mb-1 block text-[11px] font-semibold tracking-wide text-mute">{label}</span>
       {children}
     </label>
   );
@@ -45,9 +45,9 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 export function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <section className="border-b border-pbi-line px-3 py-3">
+    <section className="border-b border-line px-3 py-3">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">{title}</h3>
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-mute">{title}</h3>
         {action}
       </div>
       <div className="space-y-2">{children}</div>
@@ -59,7 +59,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   return (
     <label className="flex cursor-pointer items-center justify-between text-xs">
       <span>{label}</span>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-pbi-ink" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-accent" />
     </label>
   );
 }

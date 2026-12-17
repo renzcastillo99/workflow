@@ -47,7 +47,7 @@ export function TableVisual({ res, report, activeKey, onPick }: ChartProps) {
               <th
                 key={i}
                 onClick={() => setSort((s) => (s?.col === i ? (s.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 }))}
-                className={`cursor-pointer select-none whitespace-nowrap border-b border-pbi-line px-2 py-1.5 font-semibold text-pbi-ink hover:bg-pbi-chrome ${c.numeric ? 'text-right' : 'text-left'}`}
+                className={`cursor-pointer select-none whitespace-nowrap border-b border-line px-2 py-1.5 font-semibold text-ink hover:bg-chrome ${c.numeric ? 'text-right' : 'text-left'}`}
               >
                 <span className="inline-flex items-center gap-1">
                   {c.label}
@@ -62,7 +62,7 @@ export function TableVisual({ res, report, activeKey, onPick }: ChartProps) {
             <tr
               key={ri}
               onClick={() => dims.length && r.key !== null && onPick(r.key)}
-              className={`${dims.length ? 'cursor-pointer' : ''} ${ri % 2 ? 'bg-[#FAF9F8]' : ''} hover:bg-[#EDF3FA] ${activeKey !== null && r.key !== activeKey ? 'opacity-40' : ''}`}
+              className={`${dims.length ? 'cursor-pointer' : ''} ${ri % 2 ? 'bg-chrome' : ''} hover:bg-[#EDF3FA] ${activeKey !== null && r.key !== activeKey ? 'opacity-40' : ''}`}
             >
               {r.cells.map((c, ci) => (
                 <td key={ci} className={`whitespace-nowrap px-2 py-1 ${columns[ci].numeric ? 'text-right tabular-nums' : ''}`}>
@@ -76,7 +76,7 @@ export function TableVisual({ res, report, activeKey, onPick }: ChartProps) {
           <tfoot className="sticky bottom-0 bg-white">
             <tr className="font-semibold">
               {columns.map((c, ci) => (
-                <td key={ci} className={`whitespace-nowrap border-t border-pbi-ink/60 px-2 py-1.5 ${c.numeric ? 'text-right tabular-nums' : ''}`}>
+                <td key={ci} className={`whitespace-nowrap border-t border-ink/60 px-2 py-1.5 ${c.numeric ? 'text-right tabular-nums' : ''}`}>
                   {ci === 0 && dims.length ? 'Total' : ci < dims.length ? '' : formatValue(res.totals![defs[ci - dims.length].id], defs[ci - dims.length].fmt, cur)}
                 </td>
               ))}
@@ -84,7 +84,7 @@ export function TableVisual({ res, report, activeKey, onPick }: ChartProps) {
           </tfoot>
         ) : null}
       </table>
-      {rows.length > MAX_ROWS ? <div className="p-2 text-center text-pbi-mute">Showing first {MAX_ROWS.toLocaleString()} of {rows.length.toLocaleString()} rows</div> : null}
+      {rows.length > MAX_ROWS ? <div className="p-2 text-center text-mute">Showing first {MAX_ROWS.toLocaleString()} of {rows.length.toLocaleString()} rows</div> : null}
     </div>
   );
 }

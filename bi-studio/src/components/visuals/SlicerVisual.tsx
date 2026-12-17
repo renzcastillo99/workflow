@@ -49,14 +49,14 @@ function ListSlicer({ visual, ds, env, ambient, update }: Pick<BodyProps, 'visua
             <button
               key={String(i.key)}
               onClick={() => toggle(i.key)}
-              className={`rounded border px-3 py-1 text-xs transition-colors ${on ? 'border-pbi-ink bg-pbi-ink text-white' : 'border-pbi-line bg-white hover:bg-pbi-chrome'}`}
+              className={`rounded border px-3 py-1 text-xs transition-colors ${on ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:bg-chrome'}`}
             >
               {i.label}
             </button>
           );
         })}
         {selected.length ? (
-          <button onClick={clear} title="Clear selection" className="ml-1 text-pbi-mute hover:text-pbi-ink">
+          <button onClick={clear} title="Clear selection" className="ml-1 text-mute hover:text-ink">
             <X size={14} />
           </button>
         ) : null}
@@ -66,21 +66,21 @@ function ListSlicer({ visual, ds, env, ambient, update }: Pick<BodyProps, 'visua
   return (
     <div className="flex h-full flex-col text-xs">
       {list.length > 8 ? (
-        <label className="mb-1 flex items-center gap-1 border-b border-pbi-line px-1 pb-1 text-pbi-mute">
+        <label className="mb-1 flex items-center gap-1 border-b border-line px-1 pb-1 text-mute">
           <Search size={12} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="w-full bg-transparent outline-none" />
         </label>
       ) : null}
       <div className="flex-1 overflow-auto">
         {shown.map((i) => (
-          <label key={String(i.key)} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-pbi-chrome">
-            <input type="checkbox" checked={selected.includes(i.key)} onChange={() => toggle(i.key)} className="accent-pbi-ink" />
+          <label key={String(i.key)} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-chrome">
+            <input type="checkbox" checked={selected.includes(i.key)} onChange={() => toggle(i.key)} className="accent-ink" />
             <span className="truncate">{i.label}</span>
           </label>
         ))}
       </div>
       {selected.length ? (
-        <button onClick={clear} className="mt-1 self-start rounded px-1.5 py-0.5 text-pbi-accent hover:underline">
+        <button onClick={clear} className="mt-1 self-start rounded px-1.5 py-0.5 text-accent hover:underline">
           Clear selection
         </button>
       ) : null}
@@ -100,15 +100,15 @@ function RangeSlicer({ visual, isDate, update }: { visual: Visual; isDate: boole
   return (
     <div className="flex h-full flex-col justify-center gap-2 px-1 text-xs">
       <label className="flex items-center gap-2">
-        <span className="w-8 text-pbi-mute">From</span>
-        <input type={type} value={show(min)} onChange={(e) => set('min', e.target.value)} className="w-full rounded border border-pbi-line px-1.5 py-1" />
+        <span className="w-8 text-mute">From</span>
+        <input type={type} value={show(min)} onChange={(e) => set('min', e.target.value)} className="w-full rounded border border-line px-1.5 py-1" />
       </label>
       <label className="flex items-center gap-2">
-        <span className="w-8 text-pbi-mute">To</span>
-        <input type={type} value={show(max)} onChange={(e) => set('max', e.target.value)} className="w-full rounded border border-pbi-line px-1.5 py-1" />
+        <span className="w-8 text-mute">To</span>
+        <input type={type} value={show(max)} onChange={(e) => set('max', e.target.value)} className="w-full rounded border border-line px-1.5 py-1" />
       </label>
       {min != null || max != null ? (
-        <button onClick={() => update((v) => ({ ...v, options: { ...v.options, min: null, max: null } }))} className="self-start text-pbi-accent hover:underline">
+        <button onClick={() => update((v) => ({ ...v, options: { ...v.options, min: null, max: null } }))} className="self-start text-accent hover:underline">
           Clear
         </button>
       ) : null}

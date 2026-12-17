@@ -349,7 +349,7 @@ export function ScatterVisual({ visual, res, report, colors, activeKey, onPick }
             const p = payload?.[0]?.payload as (typeof pts)[number] | undefined;
             if (!p) return null;
             return (
-              <div className="rounded border border-pbi-line bg-white px-2.5 py-1.5 text-xs shadow">
+              <div className="rounded border border-line bg-white px-2.5 py-1.5 text-xs shadow">
                 <div className="font-semibold">{p.name}</div>
                 <div>{defs[0].label}: {formatValue(p.x, defs[0].fmt, cur)}</div>
                 <div>{defs[1].label}: {formatValue(p.y, defs[1].fmt, cur)}</div>
@@ -373,5 +373,5 @@ export function Empty() {
   return <Hint text="No data for the current filters." />;
 }
 export function Hint({ text }: { text: string }) {
-  return <div className="flex h-full items-center justify-center px-4 text-center text-xs text-pbi-mute">{text}</div>;
+  return <div className="flex h-full items-center justify-center px-4 text-center text-xs text-mute">{text}</div>;
 }

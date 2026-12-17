@@ -31,7 +31,7 @@ function ReportFormat() {
               key={id}
               onClick={() => setTheme(id)}
               aria-pressed={report.theme === id}
-              className={`flex w-full items-center gap-2 rounded border px-2 py-1.5 text-left text-xs ${report.theme === id ? 'border-pbi-ink bg-pbi-yellow/20' : 'border-pbi-line hover:bg-pbi-chrome'}`}
+              className={`flex w-full items-center gap-2 rounded border px-2 py-1.5 text-left text-xs ${report.theme === id ? 'border-ink bg-accent-soft' : 'border-line hover:bg-chrome'}`}
             >
               <span className="w-14 font-medium">{THEMES[id].name}</span>
               <span className="flex">
@@ -45,9 +45,9 @@ function ReportFormat() {
       </Section>
       <Section title="Currency symbol">
         <input value={report.currency} maxLength={4} onChange={(e) => setCurrency(e.target.value)} className={`${inputCls} w-24`} aria-label="Currency symbol" />
-        <p className="text-[11px] text-pbi-mute">Used by every value formatted as currency.</p>
+        <p className="text-[11px] text-mute">Used by every value formatted as currency.</p>
       </Section>
-      <p className="px-3 py-3 text-xs text-pbi-mute">Select a visual to format it.</p>
+      <p className="px-3 py-3 text-xs text-mute">Select a visual to format it.</p>
     </div>
   );
 }
@@ -144,10 +144,10 @@ function VisualFormat({ visual }: { visual: Visual }) {
       {t === 'slicer' && slicerCol && slicerMode(visual, slicerCol) === 'list' ? (
         <Section title="Slicer style">
           <div className="grid grid-cols-2 gap-1.5">
-            <button className={`${btn} justify-center ${!visual.options.tiles ? 'border-pbi-ink' : ''}`} onClick={() => opt('tiles', false)}>
+            <button className={`${btn} justify-center ${!visual.options.tiles ? 'border-ink' : ''}`} onClick={() => opt('tiles', false)}>
               List
             </button>
-            <button className={`${btn} justify-center ${visual.options.tiles ? 'border-pbi-ink' : ''}`} onClick={() => opt('tiles', true)}>
+            <button className={`${btn} justify-center ${visual.options.tiles ? 'border-ink' : ''}`} onClick={() => opt('tiles', true)}>
               Tiles
             </button>
           </div>
@@ -161,7 +161,7 @@ function VisualFormat({ visual }: { visual: Visual }) {
               title="Theme default"
               aria-label="Theme default colour"
               onClick={() => opt('color', undefined)}
-              className={`h-6 rounded border px-2 text-[11px] ${!visual.options.color ? 'border-pbi-ink' : 'border-pbi-line'}`}
+              className={`h-6 rounded border px-2 text-[11px] ${!visual.options.color ? 'border-ink' : 'border-line'}`}
             >
               Auto
             </button>
@@ -170,12 +170,12 @@ function VisualFormat({ visual }: { visual: Visual }) {
                 key={c}
                 aria-label={`Colour ${c}`}
                 onClick={() => opt('color', c)}
-                className={`h-6 w-6 rounded border-2 ${visual.options.color === c ? 'border-pbi-ink' : 'border-white ring-1 ring-pbi-line'}`}
+                className={`h-6 w-6 rounded border-2 ${visual.options.color === c ? 'border-ink' : 'border-white ring-1 ring-line'}`}
                 style={{ background: c }}
               />
             ))}
           </div>
-          {multi && cartesian ? <p className="text-[11px] text-pbi-mute">With several series, colours come from the report theme.</p> : null}
+          {multi && cartesian ? <p className="text-[11px] text-mute">With several series, colours come from the report theme.</p> : null}
         </Section>
       ) : null}
 

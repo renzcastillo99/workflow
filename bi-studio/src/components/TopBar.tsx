@@ -10,6 +10,7 @@ import { downloadText, parseReportFile, type ReportFile } from '../engine/storag
 import { ShareError, ShareLockedError, decodeShare, isLockedShare, isShareText } from '../engine/share';
 import { VISUAL_NAMES } from '../engine/wells';
 import { VISUAL_ICONS } from './icons';
+import { Logo } from './Logo';
 import type { VisualType } from '../types';
 
 const INSERT: VisualType[] = ['column', 'bar', 'line', 'area', 'pie', 'donut', 'treemap', 'scatter', 'card', 'table', 'slicer', 'text'];
@@ -102,18 +103,16 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
   const { busy, openReport, save, sample, handle } = fileActions;
   const viewing = useStore((s) => s.viewing);
 
-  const tb = 'inline-flex items-center gap-1.5 rounded px-2 py-1.5 text-xs hover:bg-pbi-chrome disabled:opacity-35 disabled:hover:bg-transparent';
+  const tb = 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-white/70 hover:shadow-card disabled:opacity-35 disabled:shadow-none disabled:hover:bg-transparent';
 
   if (viewing) {
     // a shared report: look, filter, print. Nothing else.
     return (
-      <header className="shrink-0 border-b border-pbi-line bg-white print:hidden">
+      <header className="glass relative z-20 shrink-0 border-b print:hidden">
         <div className="flex items-center gap-2 px-3 py-1.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded bg-pbi-yellow">
-            <BarChart3 size={17} />
-          </span>
+          <Logo size={28} />
           <span className="text-sm font-semibold">{name}</span>
-          <span className="rounded bg-pbi-chrome px-2 py-0.5 text-[11px] text-pbi-mute">View only</span>
+          <span className="rounded bg-chrome px-2 py-0.5 text-[11px] text-mute">View only</span>
           <div className="flex-1" />
           <button className={tb} onClick={() => window.print()} title="Print or save the current page as PDF">
             <Printer size={14} /> Print
@@ -123,7 +122,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
               <Copy size={14} /> Make my own copy
             </button>
           ) : null}
-          <button className={`${tb} border border-pbi-line`} onClick={() => useStore.getState().exitViewer()} title="Close this shared report and go back to your own">
+          <button className={`${tb} border border-line`} onClick={() => useStore.getState().exitViewer()} title="Close this shared report and go back to your own">
             <LogOut size={14} /> Exit
           </button>
         </div>
@@ -132,22 +131,20 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
   }
 
   return (
-    <header className="shrink-0 border-b border-pbi-line bg-white print:hidden">
+    <header className="glass relative z-20 shrink-0 border-b print:hidden">
       <div className="flex items-center gap-1 px-3 py-1.5">
-        <div className="mr-2 flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded bg-pbi-yellow">
-            <BarChart3 size={17} />
-          </span>
-          <span className="text-sm font-semibold">BI Studio</span>
-        </div>
+        <button onClick={() => setUi({ welcome: true })} title="Home: start something new" aria-label="Home" className="mr-2 flex items-center gap-2 rounded-xl py-0.5 pl-0.5 pr-2 hover:bg-white/70">
+          <Logo size={28} />
+          <span className="text-sm font-semibold tracking-[-0.01em]">BI Studio</span>
+        </button>
         <input
           aria-label="Report name"
           value={name}
           onChange={(e) => renameReport(e.target.value)}
-          className="w-52 rounded border border-transparent px-2 py-1 text-xs hover:border-pbi-line focus:border-pbi-accent focus:outline-none"
+          className="w-52 rounded-lg border border-transparent bg-white/0 px-2 py-1 text-xs font-medium hover:border-white/80 hover:bg-white/60 focus:border-accent focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent-ring"
         />
-        <div className="mx-1 h-5 w-px bg-pbi-line" />
-        <button className={tb} disabled={busy} onClick={() => importRef.current?.click()} title="Import CSV, Excel (.xlsx), JSON, or a SQL database (.db / .sqlite / .sql dump)">
+        <div className="mx-1.5 h-5 w-px bg-line" />
+        <button className={`${tb} !bg-accent !text-white !shadow-[0_2px_8px_rgba(91,91,214,.35)] hover:!bg-accent-hover disabled:!opacity-60`} disabled={busy} onClick={() => importRef.current?.click()} title="Import CSV, Excel (.xlsx), JSON, or a SQL database (.db / .sqlite / .sql dump)">
           <FileUp size={14} /> {busy ? 'Reading…' : 'Import data'}
         </button>
         <button className={tb} disabled={busy} onClick={() => bigRef.current?.click()} title="A CSV with millions of rows? It is read once and summarised, so it stays fast. Free, nothing is uploaded.">
@@ -156,12 +153,14 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         <button className={tb} onClick={sample} title="Load the built-in Philippine retail sample">
           <Sparkles size={14} /> Sample data
         </button>
-        <button className={`${tb} font-medium`} disabled={view !== 'report'} onClick={() => setUi({ wizard: true })} title="Let the analyst design a dashboard and write the measures for this data">
+        <div className="mx-1.5 h-5 w-px bg-line" />
+        <button className={`${tb} bg-accent-soft text-accent hover:!bg-accent-ring/60`} disabled={view !== 'report'} onClick={() => setUi({ wizard: true })} title="Let the analyst design a dashboard and write the measures for this data">
           <WandSparkles size={14} /> Auto-dashboard
         </button>
-        <button className={`${tb} font-medium`} onClick={() => useAsk.getState().setOpen(!useAsk.getState().open)} title="Ask questions about your data in plain English — free, works offline">
+        <button className={`${tb} bg-accent-soft text-accent hover:!bg-accent-ring/60`} onClick={() => useAsk.getState().setOpen(!useAsk.getState().open)} title="Ask questions about your data in plain English — free, works offline">
           <MessageCircleQuestion size={14} /> Ask
         </button>
+        <div className="mx-1.5 h-5 w-px bg-line" />
         <button className={tb} onClick={() => openRef.current?.click()} title="Open a saved .bistudio.json report, or a .bishare.json file someone sent you">
           <FolderOpen size={14} /> Open
         </button>
@@ -177,7 +176,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         <button className={tb} disabled={view !== 'report'} onClick={() => window.print()} title="Print or save the current page as PDF">
           <Printer size={14} /> Print
         </button>
-        <div className="mx-1 h-5 w-px bg-pbi-line" />
+        <div className="mx-1 h-5 w-px bg-line" />
         <button className={tb} disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo">
           <Undo2 size={14} />
         </button>
@@ -187,7 +186,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         <div className="flex-1" />
         {view === 'report' ? (
           <button
-            className={`${tb} border ${readMode ? 'border-pbi-ink bg-pbi-yellow/40' : 'border-pbi-line'}`}
+            className={`${tb} border ${readMode ? 'border-accent-ring bg-accent-soft text-accent' : 'border-white/80 bg-white/50'}`}
             aria-pressed={readMode}
             onClick={() => setUi({ readMode: !readMode, selectedId: null })}
           >
@@ -200,8 +199,8 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
        <input ref={bigRef} type="file" hidden accept=".csv,.tsv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { if (useStore.getState().viewing) return useStore.getState().notify('Leave the shared report first (Exit in the top bar), then import data.'); useSummary.getState().open(f); } }} />
       </div>
       {view === 'report' && !readMode ? (
-        <div className="flex items-center gap-0.5 border-t border-pbi-line bg-pbi-chrome px-3 py-1">
-          <span className="mr-2 text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">Insert</span>
+        <div className="flex items-center gap-0.5 border-t border-white/50 bg-white/30 px-3 py-1">
+          <span className="mr-2 text-[11px] font-semibold uppercase tracking-wide text-mute">Insert</span>
           {INSERT.map((t) => {
             const Icon = VISUAL_ICONS[t];
             return (
@@ -225,18 +224,18 @@ export function LeftRail() {
       onClick={() => setUi({ view: id })}
       aria-label={`${label} view`}
       aria-pressed={view === id}
-      className={`relative flex w-full flex-col items-center gap-0.5 py-2.5 text-[10px] ${view === id ? 'bg-white font-semibold text-pbi-ink' : 'text-pbi-mute hover:bg-white/60'}`}
+      className={`relative mx-auto flex w-11 flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] ${view === id ? 'bg-white/80 font-semibold text-ink shadow-card' : 'text-mute hover:bg-white/60'}`}
     >
-      {view === id ? <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-pbi-yellow" /> : null}
+      {view === id ? <span className="absolute -left-1.5 inset-y-2.5 w-[3px] rounded-r bg-accent" /> : null}
       {icon}
       {label}
     </button>
   );
   return (
-    <nav className="flex w-14 shrink-0 flex-col border-r border-pbi-line bg-pbi-chrome print:hidden">
+    <nav className="glass flex w-14 shrink-0 flex-col gap-1 rounded-2xl border py-2 shadow-card print:hidden">
       {item('report', 'Report', <BarChart3 size={19} />)}
       {viewing ? null : item('data', 'Data', <Table size={19} />)}
-      <div className="mt-auto p-2 text-center text-pbi-mute" title="Everything runs in your browser. Nothing is uploaded.">
+      <div className="mt-auto p-2 text-center text-mute" title="Everything runs in your browser. Nothing is uploaded.">
         <Database size={14} className="mx-auto" />
       </div>
     </nav>

@@ -57,7 +57,7 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
 
   return (
     <Modal title={`From SQL · ${session.fileName}`} onClose={close} width={920}>
-      <p className="mb-3 text-xs text-pbi-mute">
+      <p className="mb-3 text-xs text-mute">
         Your file is opened inside this tab (nothing is uploaded) and is only read. Pick a table, or write a query to join and filter, then build the report from the result.
       </p>
       {session.skipped > 0 ? (
@@ -67,12 +67,12 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
       ) : null}
       <div className="grid grid-cols-[210px_1fr] gap-4">
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">Tables</div>
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-mute">Tables</div>
           <ul className="max-h-[300px] space-y-1 overflow-auto" aria-label="Tables">
             {session.tables.map((t) => (
               <li key={t.name}>
                 <button
-                  className="w-full rounded border border-pbi-line px-2 py-1.5 text-left text-xs hover:bg-pbi-chrome"
+                  className="w-full rounded border border-line px-2 py-1.5 text-left text-xs hover:bg-chrome"
                   onClick={() => {
                     setQuery(`SELECT * FROM "${t.name}"`);
                     setPreview(null);
@@ -83,7 +83,7 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
                   <span className="flex items-center gap-1.5 font-semibold">
                     <Table2 size={12} /> {t.name}
                   </span>
-                  <span className="block text-[11px] text-pbi-mute">
+                  <span className="block text-[11px] text-mute">
                     {t.rows.toLocaleString()} rows · {t.columns.length} columns
                   </span>
                 </button>
@@ -92,12 +92,12 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
           </ul>
           {joins.length ? (
             <>
-              <div className="mb-1 mt-3 text-[11px] font-semibold uppercase tracking-wide text-pbi-mute">Suggested joins</div>
+              <div className="mb-1 mt-3 text-[11px] font-semibold uppercase tracking-wide text-mute">Suggested joins</div>
               <div className="space-y-1">
                 {joins.slice(0, 6).map((j) => (
                   <button
                     key={j.label}
-                    className="w-full rounded border border-dashed border-pbi-line px-2 py-1.5 text-left text-xs hover:bg-pbi-chrome"
+                    className="w-full rounded border border-dashed border-line px-2 py-1.5 text-left text-xs hover:bg-chrome"
                     onClick={() => {
                       setQuery(j.query);
                       setPreview(null);
@@ -112,7 +112,7 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
           ) : null}
         </div>
         <div className="min-w-0">
-          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-pbi-mute" htmlFor="sql-query">
+          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-mute" htmlFor="sql-query">
             Query (SELECT only)
           </label>
           <textarea
@@ -127,11 +127,11 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
             }}
             spellCheck={false}
             rows={7}
-            className="w-full rounded border border-pbi-line bg-white p-2 font-mono text-xs outline-none focus:border-pbi-accent focus:ring-1 focus:ring-pbi-accent"
+            className="w-full rounded border border-line bg-white p-2 font-mono text-xs outline-none focus:border-accent focus:ring-1 focus:ring-accent"
           />
           <div className="mt-2 flex items-center gap-2">
             <button className={btn} onClick={run}>
-              <Play size={12} /> Preview <span className="text-pbi-mute">Ctrl+Enter</span>
+              <Play size={12} /> Preview <span className="text-mute">Ctrl+Enter</span>
             </button>
             <button className={btnPrimary} disabled={busy} onClick={() => void build()}>
               <Database size={13} /> {busy ? 'Reading…' : 'Build report from this query'}
@@ -144,13 +144,13 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
           ) : null}
           {preview ? (
             <div className="mt-3">
-              <div className="mb-1 text-[11px] text-pbi-mute">
+              <div className="mb-1 text-[11px] text-mute">
                 Preview: first {preview.rows.length}
                 {preview.truncated ? '+' : ''} rows
               </div>
-              <div className="max-h-[260px] overflow-auto rounded border border-pbi-line">
+              <div className="max-h-[260px] overflow-auto rounded border border-line">
                 <table className="w-full text-xs" aria-label="Query preview">
-                  <thead className="sticky top-0 bg-pbi-chrome">
+                  <thead className="sticky top-0 bg-chrome">
                     <tr>
                       {preview.columns.map((c, i) => (
                         <th key={i} className="whitespace-nowrap px-2 py-1 text-left font-semibold">
@@ -161,7 +161,7 @@ export function SqlDialog({ confirmReplace }: { confirmReplace: () => boolean })
                   </thead>
                   <tbody>
                     {preview.rows.map((r, i) => (
-                      <tr key={i} className="border-t border-pbi-line">
+                      <tr key={i} className="border-t border-line">
                         {r.map((v, j) => (
                           <td key={j} className="whitespace-nowrap px-2 py-1">
                             {cell(v)}

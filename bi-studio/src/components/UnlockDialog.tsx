@@ -30,7 +30,7 @@ export function UnlockDialog({ text }: { text: string }) {
           if (pw) void open();
         }}
       >
-        <p className="mb-3 flex items-start gap-2 text-xs text-pbi-mute">
+        <p className="mb-3 flex items-start gap-2 text-xs text-mute">
           <Lock size={14} className="mt-0.5 shrink-0" /> Enter the password you were given. It is checked on this computer; nothing is sent anywhere.
         </p>
         <input autoFocus type="password" aria-label="Password" className={inputCls} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password" />
