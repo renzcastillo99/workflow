@@ -80,8 +80,13 @@ export interface VisualResult {
 }
 
 export function queryVisual(v: Visual, ds: Dataset, report: Report, env: Env, ambient: Filter[]): VisualResult {
-  const rows = filterRows(ds, v.filters?.length ? [...ambient, ...v.filters] : ambient, v.id, env.cols);
   const spec = visualSpec(v, ds);
+  let rows: Row[];
+  try {
+    rows = filterRows(ds, v.filters?.length ? [...ambient, ...v.filters] : ambient, v.id, env.cols);
+  } catch (e) {
+    return { out: { groups: [], error: e instanceof Error ? e.message : String(e) }, spec, defs: valDefs(spec.vals, report), rowCount: 0 };
+  }
   const out = runQuery(report, env, rows, spec);
   let totals: Record<string, Cell> | undefined;
   if (v.type === 'table' && v.options.totals !== false && spec.vals.length && !out.error) {
@@ -100,7 +105,12 @@ export function slicerItems(v: Visual, ds: Dataset, env: Env, ambient: Filter[])
   const d = v.dims.axis?.[0];
   if (!d) return [];
   const col = env.cols.get(d.field);
-  const rows: Row[] = filterRows(ds, ambient, v.id, env.cols);
+  let rows: Row[];
+  try {
+    rows = filterRows(ds, ambient, v.id, env.cols);
+  } catch {
+    return [];
+  }
   const m = new Map<string, SlicerItem>();
   for (const r of rows) {
     const k = keyOf(r[d.field], col, d.grain);

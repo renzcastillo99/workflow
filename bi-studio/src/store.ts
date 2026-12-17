@@ -262,7 +262,7 @@ export const useStore = create<State>((set, get) => {
       r.name = ds.name;
       get().loadAll(ds, r, `Before importing “${ds.name}”`);
       set({ view: 'report', wizard: true });
-      if (ds.rows.length >= BIG_ROWS) {
+      if (!ds.rollup && ds.rows.length >= BIG_ROWS) {
         get().notify(`${ds.rows.length.toLocaleString()} rows loaded. Pages may take a few seconds to draw and charts a moment to refresh. To keep it fast, summarise the data first (From SQL: GROUP BY).`);
       }
     },
@@ -484,6 +484,11 @@ export const useStore = create<State>((set, get) => {
       if (/[[\]]/.test(col.name)) return 'Column names cannot contain [ or ].';
       if (others.some((c) => c.name === col.name)) return `A column named "${col.name}" already exists.`;
       if (s.report.measures.some((m) => m.name === col.name)) return `A measure is already named "${col.name}".`;
+      if (s.ds.rollup) {
+        if (col.calc !== undefined) return 'Calculated columns are not available on summarised data, because the individual records are no longer there. Write a measure instead.';
+        const old = oldName ? s.ds.columns.find((c) => c.name === oldName) : undefined;
+        if (old && (old.hidden || old.rollMeasure)) return 'Totals kept by a summary import cannot be renamed. Rename the measure or the visual title instead.';
+      }
       let ds: Dataset = s.ds;
       if (oldName && oldName !== col.name) {
         // plain rename
@@ -516,6 +521,8 @@ export const useStore = create<State>((set, get) => {
       return null;
     },
     deleteColumn: (name) => {
+      const c0 = get().ds.columns.find((c) => c.name === name);
+      if (get().ds.rollup && (c0?.hidden || c0?.rollMeasure)) return get().notify('Totals kept by a summary import cannot be deleted. Import the file again with different choices instead.');
       set((s) => ({
         ds: { ...s.ds, columns: s.ds.columns.filter((c) => c.name !== name), rows: s.ds.rows.map(({ [name]: _x, ...r }) => r) },
       }));
@@ -530,14 +537,17 @@ export const useStore = create<State>((set, get) => {
         })),
       }));
     },
-    setColumnType: (name, type) =>
+    setColumnType: (name, type) => {
+      const c0 = get().ds.columns.find((c) => c.name === name);
+      if (get().ds.rollup && (c0?.hidden || c0?.rollMeasure)) return get().notify('The type of a total kept by a summary import cannot be changed.');
       set((s) => ({
         ds: {
           ...s.ds,
           columns: s.ds.columns.map((c) => (c.name === name ? { ...c, type } : c)),
           rows: s.ds.rows.map((r) => ({ ...r, [name]: coerce(r[name], type) })),
         },
-      })),
+      }));
+    },
   };
 });
 

@@ -150,7 +150,7 @@ export function FormulaDialog() {
             ))}
           </div>
           <div className="mt-2 flex max-h-20 flex-wrap gap-1 overflow-auto">
-            {ds.columns.map((c) => (
+            {ds.columns.filter((c) => !c.hidden).map((c) => (
               <button key={c.name} onClick={() => insert(`[${c.name}]`)} className="rounded border border-pbi-line px-1.5 py-0.5 text-[11px] hover:bg-pbi-chrome">
                 [{c.name}]
               </button>

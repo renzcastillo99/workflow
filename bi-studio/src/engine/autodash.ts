@@ -3,6 +3,7 @@ import { monthCoverage } from './coverage';
 import { dateKey, dateKeyLabel } from './dates';
 import { formatValue } from './format';
 import { dateStats, profileDataset, title, type ColProfile, type DataProfile } from './profile';
+import { weightOf } from './rollup';
 import { newVisual } from './sample';
 import { uid } from './util';
 
@@ -137,6 +138,9 @@ interface Agg {
 
 function groupBy(ds: Dataset, valueCol: string | undefined, keyOf: (r: Dataset['rows'][number]) => string | number | null, dayCol?: string): Map<string | number, Agg> {
   const m = new Map<string | number, Agg>();
+  const roll = ds.rollup;
+  const weight = roll ? weightOf(roll) : null;
+  const nField = roll && valueCol ? ds.columns.find((c) => c.name === valueCol)?.rollMeasure?.n : undefined;
   for (const r of ds.rows) {
     const k = keyOf(r);
     if (k === null) continue;
@@ -144,8 +148,15 @@ function groupBy(ds: Dataset, valueCol: string | undefined, keyOf: (r: Dataset['
     if (typeof v !== 'number') continue;
     let a = m.get(k);
     if (!a) m.set(k, (a = { sum: 0, n: 0, days: new Set() }));
-    a.sum += v;
-    a.n++;
+    if (roll && weight) {
+      // one summarised row stands for `Rows` records; a stored total is already the sum of them
+      const w = weight(r);
+      a.sum += valueCol ? v : w;
+      a.n += nField ? (typeof r[nField] === 'number' ? (r[nField] as number) : 0) : w;
+    } else {
+      a.sum += v;
+      a.n++;
+    }
     const d = dayCol ? r[dayCol] : null;
     if (typeof d === 'number') a.days.add(Math.floor(d / 86_400_000));
   }
@@ -165,14 +176,16 @@ function buildInsights(ds: Dataset, p: DataProfile, ms: MeasureSet, primary: str
   const val = (a: Agg) => (avg ? a.sum / Math.max(1, a.n) : a.sum);
 
   // headline
-  const total = ds.rows.reduce((a, r) => a + (primary ? (typeof r[primary] === 'number' ? (r[primary] as number) : 0) : 1), 0);
-  const nonNull = primary ? ds.rows.filter((r) => typeof r[primary] === 'number').length : ds.rows.length;
-  const headline = primary ? (avg ? total / Math.max(1, nonNull) : total) : ds.rows.length;
+  const whole = groupBy(ds, primary, () => 0).get(0);
+  const total = whole?.sum ?? 0;
+  const nonNull = whole?.n ?? 0;
+  const sourceRows = ds.rollup ? ds.rollup.sourceRows : ds.rows.length;
+  const headline = primary ? (avg ? total / Math.max(1, nonNull) : total) : sourceRows;
   say(
     0,
     primary
-      ? `${avg ? 'Average' : 'Total'} ${label}: ${f(headline)} across ${ds.rows.length.toLocaleString()} ${ms.count.name.toLowerCase()}.`
-      : `${ds.rows.length.toLocaleString()} ${ms.count.name.toLowerCase()} in this dataset.`,
+      ? `${avg ? 'Average' : 'Total'} ${label}: ${f(headline)} across ${sourceRows.toLocaleString()} ${ms.count.name.toLowerCase()}.`
+      : `${sourceRows.toLocaleString()} ${ms.count.name.toLowerCase()} in this dataset.`,
   );
 
   // time: compare complete periods only, so a half-finished month is never read as a drop
@@ -341,7 +354,7 @@ function kpis(c: Ctx, n: number, y: number, h = 4): Visual[] {
 }
 function trend(c: Ctx, type: 'line' | 'area', measures: Measure[], legend?: ColProfile): Visual | undefined {
   if (!c.date || !c.grain) return undefined;
-  const g = c.grain === 'month' ? 'month' : 'day';
+  const g = c.grain === 'day' ? 'day' : c.grain;
   const ttl = measures.length === 1 ? `${measures[0].name} by ${g}` : `${measures.map((m) => m.name).join(' and ')} by ${g}`;
   return V(type, {
     title: legend ? `${ttl} and ${legend.name}` : ttl,
@@ -407,7 +420,7 @@ function analyst(c: Ctx): Page[] {
     ...row([insightsText(c), ranked(c, d1, ms.P, 8)], [10, 14], 17, 9),
   ];
 
-  const q = c.date && p.months >= 9 && d0 ? V('column', { title: `${ms.P.name} by quarter and ${d0.name}`, dims: { axis: [dimF(c.date, 'quarter')], legend: [dimF(d0)] }, vals: { values: [mref(ms.P)] }, options: { stacked: true } }) : undefined;
+  const q = c.date && p.months >= 9 && d0 && c.ds.rollup?.dateStep[c.date] !== 'year' ? V('column', { title: `${ms.P.name} by quarter and ${d0.name}`, dims: { axis: [dimF(c.date, 'quarter')], legend: [dimF(d0)] }, vals: { values: [mref(ms.P)] }, options: { stacked: true } }) : undefined;
   const numeric = ms.base.filter((m) => m.id !== ms.P.id);
   const scatterY = ms.margin ?? ms.avgPer ?? numeric[1] ?? numeric[0];
   const scatterX = numeric.find((m) => m.id !== scatterY?.id && m.id !== ms.profit?.id) ?? ms.count;
@@ -467,7 +480,11 @@ export function analyze(ds: Dataset, cfg: AutoConfig): Analysis {
   const small = dimCols.filter((c) => c.distinct <= 8).slice(0, 2);
 
   const ms = buildMeasures(ds, p, primary);
-  const grain: Grain | undefined = date ? (p.months >= 5 ? 'month' : p.days >= 5 ? 'day' : undefined) : undefined;
+  let grain: Grain | undefined = date ? (p.months >= 5 ? 'month' : p.days >= 5 ? 'day' : undefined) : undefined;
+  // summarised data cannot be shown in finer steps than the one it was summarised to
+  const step = date ? ds.rollup?.dateStep[date] : undefined;
+  if (step === 'year' || step === 'quarter') grain = step;
+  else if (step === 'month' && grain === 'day') grain = 'month';
   const insights = buildInsights(ds, p, ms, primary, date, dimCols, cfg.currency);
   const ctx: Ctx = { ds, p, ms, date, grain, d0, d1, d2, small, cur: cfg.currency, insights, primaryName: primary ?? ms.count.name };
 

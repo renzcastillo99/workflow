@@ -73,7 +73,7 @@ function FilterGroup({ title, scope, filters, ds }: { title: string; scope: 'pag
         className={`${inputCls} text-pbi-mute`}
       >
         <option value="">+ Add data field here</option>
-        {ds.columns.map((c) => (
+        {ds.columns.filter((c) => !c.hidden && !c.rollMeasure).map((c) => (
           <option key={c.name} value={c.name}>
             {c.name}
           </option>

@@ -5,6 +5,13 @@ import { buildDataset } from './infer';
 /** Tested up to this size in Chromium (about 600 MB of memory, ~3 s per page). */
 export const MAX_ROWS = 1_000_000;
 
+/** Thrown when a file has more rows than can be held row by row; the app then offers to summarise it while reading. */
+export class TooManyRowsError extends Error {}
+
+/** Files this large are summarised while reading rather than loaded whole (the text alone would use hundreds of MB). */
+export const BIG_FILE_BYTES = 90 * 1024 * 1024;
+export const BIG_FILE_EXT = /\.(csv|tsv|txt)$/i;
+
 function stripExt(name: string): string {
   return name.replace(/\.[^.]+$/, '') || 'Data';
 }
@@ -13,7 +20,7 @@ function fromMatrix(name: string, matrix: unknown[][]): Dataset {
   const rows = matrix.filter((r) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ''));
   if (rows.length < 2) throw new Error('The file needs a header row and at least one row of data.');
   if (rows.length - 1 > MAX_ROWS) {
-    throw new Error(`This file has ${(rows.length - 1).toLocaleString()} rows; the limit is ${MAX_ROWS.toLocaleString()}.`);
+    throw new TooManyRowsError(`This file has ${(rows.length - 1).toLocaleString()} rows; the limit for loading every row is ${MAX_ROWS.toLocaleString()}.`);
   }
   const [header, ...body] = rows;
   return buildDataset(name, header, body);

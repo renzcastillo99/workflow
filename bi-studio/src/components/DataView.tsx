@@ -15,6 +15,7 @@ export function DataView() {
   const pages = Math.max(1, Math.ceil(ds.rows.length / PAGE));
   const rows = ds.rows.slice(page * PAGE, (page + 1) * PAGE);
   const col = ds.columns.find((c) => c.name === selected) ?? null;
+  const vis = ds.columns.filter((c) => !c.hidden);
 
   const fmtCell = (c: Column, v: unknown) =>
     v === null || v === undefined ? '' : c.type === 'date' && typeof v === 'number' ? toISODate(v) : typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 4 }) : String(v);
@@ -24,7 +25,7 @@ export function DataView() {
       <div className="flex min-w-0 flex-1 flex-col bg-white">
         <div className="flex items-center justify-between border-b border-pbi-line px-3 py-2 text-xs">
           <div>
-            <b>{ds.name}</b> · {ds.rows.length.toLocaleString()} rows · {ds.columns.length} columns
+            <b>{ds.name}</b> · {ds.rollup ? `${ds.rows.length.toLocaleString()} summary rows from ${ds.rollup.sourceRows.toLocaleString()} records` : `${ds.rows.length.toLocaleString()} rows`} · {vis.length} columns
           </div>
           <div className="flex items-center gap-2">
             <button className={btn} disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page">
@@ -43,7 +44,7 @@ export function DataView() {
             <thead className="sticky top-0 z-10">
               <tr>
                 <th className="w-12 border-b border-r border-pbi-line bg-pbi-chrome px-2 py-1.5 text-right font-normal text-pbi-mute">#</th>
-                {ds.columns.map((c) => (
+                {vis.map((c) => (
                   <th
                     key={c.name}
                     onClick={() => setSelected(c.name)}
@@ -62,7 +63,7 @@ export function DataView() {
               {rows.map((r, i) => (
                 <tr key={i} className="hover:bg-[#F3F8FD]">
                   <td className="border-b border-r border-pbi-line bg-[#FAF9F8] px-2 py-1 text-right text-pbi-mute">{page * PAGE + i + 1}</td>
-                  {ds.columns.map((c) => (
+                  {vis.map((c) => (
                     <td key={c.name} className={`whitespace-nowrap border-b border-r border-[#EDEBE9] px-2 py-1 ${c.type === 'number' ? 'text-right tabular-nums' : ''}`}>
                       {fmtCell(c, r[c.name])}
                     </td>

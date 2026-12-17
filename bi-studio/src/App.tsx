@@ -12,6 +12,8 @@ import { AutoDashboard } from './components/AutoDashboard';
 import { ChatPanel } from './components/ChatPanel';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SqlDialog } from './components/SqlDialog';
+import { SummaryImportDialog } from './components/SummaryImportDialog';
+import { useSummary } from './summaryStore';
 import { ShareDialog } from './components/ShareDialog';
 import { UnlockDialog } from './components/UnlockDialog';
 import { ViewerBanner } from './components/ViewerBanner';
@@ -38,6 +40,7 @@ export function App() {
   const unlock = useStore((s) => s.unlock);
   const viewing = useStore((s) => s.viewing);
   const sqlOpen = useSql((s) => s.session !== null);
+  const summaryOpen = useSummary((s) => s.file !== null);
   const fileActions = useFileActions();
   const [dragging, setDragging] = useState(false);
 
@@ -129,6 +132,7 @@ export function App() {
       {share ? <ShareDialog /> : null}
       {unlock !== null ? <UnlockDialog text={unlock} /> : null}
       {sqlOpen ? <SqlDialog confirmReplace={fileActions.confirmReplace} /> : null}
+      {summaryOpen ? <SummaryImportDialog confirmReplace={fileActions.confirmReplace} /> : null}
       {viewing ? null : <ChatPanel />}
       {toast ? (
         <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-pbi-ink px-4 py-2.5 text-xs text-white shadow-lg">

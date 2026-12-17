@@ -169,6 +169,21 @@ export function profileDataset(ds: Dataset): DataProfile {
         base.score = s;
       }
     }
+    if (ds.rollup) {
+      // Summarised data: the file's roles were chosen by the user at import. Totals are measures, the rest group.
+      if (c.hidden) base.role = 'ignore';
+      else if (c.rollMeasure) {
+        base.role = 'measure';
+        base.kind = RE.cost.test(name) && !RE.unit.test(name) ? 'cost' : RE.rate.test(name) ? 'rate' : RE.unit.test(name) ? 'unitprice' : RE.score.test(name) ? 'rate' : RE.money.test(name) ? 'money' : RE.qty.test(name) ? 'quantity' : 'other';
+        // a stored total cannot be averaged as if it were a single value
+        if (base.kind === 'rate' || base.kind === 'unitprice') base.kind = 'other';
+      } else if (c.type === 'date') base.role = distinct > 1 ? 'date' : 'ignore';
+      else if (distinct <= 1) base.role = 'ignore';
+      else {
+        base.role = 'dimension';
+        base.score = (base.score || 0) + 1;
+      }
+    }
     cols.push(base);
   }
 
@@ -176,7 +191,10 @@ export function profileDataset(ds: Dataset): DataProfile {
   const dateCols = cols.filter((c) => c.role === 'date');
   const dateCol =
     dateCols.sort((a, b) => Number(/order|date|created|invoice|sale|transaction/i.test(b.name)) - Number(/order|date|created|invoice|sale|transaction/i.test(a.name)) || b.distinct - a.distinct)[0];
-  const { months, years, days } = dateCol ? dateStats(sample, dateCol.name) : { months: 0, years: 0, days: 0 };
+  const stat = dateCol ? dateStats(sample, dateCol.name) : { months: 0, years: 0, days: 0 };
+  const real = dateCol ? ds.rollup?.dates?.[dateCol.name] : undefined;
+  const { months, years } = stat;
+  const days = real ? Math.round((real.max - real.min) / 86_400_000) : stat.days;
 
   // ---- measures ----
   const measureCols = cols.filter((c) => c.role === 'measure');
@@ -215,7 +233,7 @@ export function profileDataset(ds: Dataset): DataProfile {
   if (!primaryCol) notes.push('No numeric measure found, so the dashboard counts rows');
 
   return {
-    rows: n,
+    rows: ds.rollup?.sourceRows ?? n,
     cols,
     date: dateCol?.name,
     months,

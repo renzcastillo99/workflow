@@ -1,4 +1,5 @@
-import type { Cell, Column, Dataset, Measure, Row } from '../types';
+import type { Cell, Column, Dataset, Measure, Rollup, Row } from '../types';
+import { RollAcc, countRows, isRollColumn, needsRows } from './rollup';
 
 /**
  * A small DAX-style formula language.
@@ -236,11 +237,14 @@ export function parse(src: string): Node {
 export interface Env {
   cols: Map<string, Column>;
   measuresByName: Map<string, Measure>;
+  /** Present when the rows are groups made while importing a big file (see rollup.ts). */
+  rollup?: Rollup;
 }
 export function makeEnv(ds: Dataset, measures: Measure[]): Env {
   return {
     cols: new Map(ds.columns.map((c) => [c.name, c])),
     measuresByName: new Map(measures.map((m) => [m.name, m])),
+    rollup: ds.rollup,
   };
 }
 
@@ -332,9 +336,34 @@ function evalBin(n: Extract<Node, { t: 'bin' }>, c: Ctx): Cell {
   throw new ExprError(`Unknown operator ${n.op}`);
 }
 
+const ROLL_FN: Record<string, 'sum' | 'avg' | 'min' | 'max' | 'count'> = { SUM: 'sum', AVERAGE: 'avg', AVG: 'avg', MIN: 'min', MAX: 'max', COUNT: 'count' };
+
+/** Aggregates over summarised rows: weighted by how many source rows each group stands for. */
+function aggregateRolled(fn: string, arg: Node, c: Ctx, roll: Rollup): Cell {
+  if (arg.t !== 'ref' || !c.cols.has(arg.name)) throw new ExprError(needsRows(`${fn}() can only take one column, like ${fn}([Revenue]),`));
+  const col = c.cols.get(arg.name);
+  if (col?.hidden) throw new ExprError(`${arg.name} is a bookkeeping column of the summary and cannot be used.`);
+  const f = ROLL_FN[fn];
+  if (!f) {
+    if (fn === 'DISTINCTCOUNT' && !col?.rollMeasure) {
+      const seen = new Set<Cell>();
+      for (const r of c.rows) {
+        const v = r[arg.name];
+        if (v !== null && v !== undefined) seen.add(v);
+      }
+      return seen.size;
+    }
+    throw new ExprError(needsRows(`${fn === 'MEDIAN' ? 'the median' : 'the distinct count'} of ${arg.name} cannot be worked out`));
+  }
+  const a = new RollAcc(arg.name, col, roll.weight);
+  for (let i = 0; i < c.rows.length; i++) a.addRow(c.rows[i]);
+  return a.result(f);
+}
+
 function aggregate(fn: string, arg: Node | undefined, c: Ctx): Cell {
-  if (fn === 'COUNTROWS') return c.rows.length;
+  if (fn === 'COUNTROWS') return c.rollup ? countRows(c.rows, c.rollup) : c.rows.length;
   if (!arg) throw new ExprError(`${fn}() needs a column, e.g. ${fn}([Column])`);
+  if (c.rollup) return aggregateRolled(fn, arg, c, c.rollup);
   const rows = c.rows;
   const n = rows.length;
   // The common case is a plain column, e.g. SUM([Revenue]): read the cell directly instead of walking the
@@ -397,8 +426,20 @@ function aggregate(fn: string, arg: Node | undefined, c: Ctx): Cell {
  */
 const allCache = new WeakMap<object, WeakMap<object, WeakMap<object, Cell>>>();
 
+function refsOf(n: Node, out: string[] = []): string[] {
+  if (n.t === 'ref') out.push(n.name);
+  else if (n.t === 'call') n.args.forEach((a) => refsOf(a, out));
+  else if (n.t === 'bin') (refsOf(n.l, out), refsOf(n.r, out));
+  else if (n.t === 'un') refsOf(n.x, out);
+  return out;
+}
+
 function calculateOn(args: Node[], filters: Node[], rowsIn: Row[], c: Ctx): Cell {
   let rows = rowsIn;
+  if (filters.length && c.rollup) {
+    // a condition on a total ("Revenue > 100") would test the group's total, not each source row
+    for (const f of filters) for (const name of refsOf(f)) if (isRollColumn(c.cols.get(name))) throw new ExprError(needsRows(`a condition on ${name} cannot be tested`));
+  }
   if (filters.length) {
     const rc: Ctx = { ...c, row: undefined };
     rows = rows.filter((r) => {

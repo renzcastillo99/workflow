@@ -21,6 +21,8 @@ export const monthLen = (k: number) => new Date(Date.UTC(Math.floor(k / 12), (k 
  * the first month must start by day 4 and the last must end within 3 days of month-end.
  */
 export function monthCoverage(ds: Dataset, dateCol: string): Coverage | null {
+  const info = ds.rollup?.dates?.[dateCol];
+  if (ds.rollup && info && ds.rollup.dateStep[dateCol] !== 'day') return rolledCoverage(ds, dateCol, info);
   const m = new Map<number, { min: number; max: number; days: Set<number> }>();
   let min = Infinity;
   let max = -Infinity;
@@ -50,4 +52,30 @@ export function monthCoverage(ds: Dataset, dateCol: string): Coverage | null {
     return true;
   });
   return { keys, complete, monthLevel, min, max };
+}
+
+/**
+ * Summarised data has lost the day of each date, but the import kept the real first and last day and how many
+ * different days occur, which is all the check above needs.
+ */
+function rolledCoverage(ds: Dataset, dateCol: string, info: { min: number; max: number; days: number }): Coverage | null {
+  const ks = new Set<number>();
+  for (const r of ds.rows) {
+    const d = r[dateCol];
+    if (typeof d !== 'number') continue;
+    const dt = new Date(d);
+    ks.add(dt.getUTCFullYear() * 12 + dt.getUTCMonth());
+  }
+  if (!ks.size) return null;
+  const keys = [...ks].sort((a, b) => a - b);
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+  const monthLevel = info.days / keys.length <= 2;
+  const complete = keys.filter((k) => {
+    if (monthLevel) return true;
+    if (k === first && dom(Math.floor(info.min / DAY)) > 4) return false;
+    if (k === last && dom(Math.floor(info.max / DAY)) < monthLen(k) - 3) return false;
+    return true;
+  });
+  return { keys, complete, monthLevel, min: info.min, max: info.max };
 }

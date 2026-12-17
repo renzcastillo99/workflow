@@ -4,6 +4,7 @@ import { formatValue } from '../format';
 import { filterRows, runQuery, type Group } from '../query';
 import { newVisual } from '../sample';
 import { defaultGrain, parseQuestion, type DimSel, type Interp, type Intent, type Metric } from './parse';
+import { weightOf } from '../rollup';
 import type { Model } from './model';
 import { monthSpan, previousSpan, type TimeSpan } from './time';
 import { starterQuestions } from './suggest';
@@ -281,16 +282,16 @@ function answerHelp(model: Model, ans: Answer) {
 function answerSchema(model: Model, ans: Answer) {
   const p = model.profile;
   const d = model.date;
-  say(ans, `**${model.ds.name}** has ${bold(model.ds.rows.length.toLocaleString('en-US'))} rows and ${bold(String(model.ds.columns.length))} columns${d ? `, covering ${dateKeyLabel(d.cov.keys[0], 'month')} to ${dateKeyLabel(d.cov.keys[d.cov.keys.length - 1], 'month')}` : ''}.`);
+  say(ans, `**${model.ds.name}** has ${bold((model.ds.rollup?.sourceRows ?? model.ds.rows.length).toLocaleString('en-US'))} rows and ${bold(String(model.ds.columns.filter((c) => !c.hidden).length))} columns${d ? `, covering ${dateKeyLabel(d.cov.keys[0], 'month')} to ${dateKeyLabel(d.cov.keys[d.cov.keys.length - 1], 'month')}` : ''}.`);
   const roleWord: Record<string, string> = { date: 'date', measure: 'number to measure', dimension: 'category', identifier: 'identifier', ignore: 'not used' };
   ans.blocks.push(
     tableOf(
       ['Column', 'Type', 'What it is'],
-      p.cols.map((c) => [c.name, c.type, `${roleWord[c.role] ?? c.role}${c.role === 'dimension' ? ` (${c.distinct} values)` : ''}`]),
+      p.cols.filter((c) => !model.ds.columns.find((x) => x.name === c.name)?.hidden).map((c) => [c.name, c.type, `${roleWord[c.role] ?? c.role}${c.role === 'dimension' ? ` (${c.distinct} values)` : ''}`]),
     ),
   );
   ans.blocks.push({ type: 'bullets', items: [`Measures I can answer with: ${model.measures.map((m) => m.name).join(', ')}`, `Ways to break it down: ${model.dims.slice(0, 6).map((c) => c.name).join(', ') || 'none found'}`] });
-  ans.data = { rows: model.ds.rows.length, columns: model.ds.columns.length };
+  ans.data = { rows: model.ds.rollup?.sourceRows ?? model.ds.rows.length, columns: model.ds.columns.filter((c) => !c.hidden).length };
   ans.how = 'About this dataset';
 }
 
@@ -313,11 +314,12 @@ function answerValues(model: Model, it: Interp, ans: Answer) {
   const d = it.dims[0];
   const col = colOf(model, d.name);
   const counts = new Map<string, number>();
+  const w = model.ds.rollup ? weightOf(model.ds.rollup) : () => 1;
   for (const r of model.ds.rows) {
     const v = r[d.name];
     if (v === null || v === undefined || v === '') continue;
     const k = String(v);
-    counts.set(k, (counts.get(k) ?? 0) + 1);
+    counts.set(k, (counts.get(k) ?? 0) + w(r));
   }
   const list = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   say(ans, `**${col.name}** has ${bold(String(list.length))} different value${list.length === 1 ? '' : 's'}${list.length > 12 ? ' — the most common are:' : ':'}`);

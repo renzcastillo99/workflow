@@ -145,12 +145,39 @@ Everything is computed in the browser, so speed depends on the row count and the
 | Reload and restore from the browser | not measured | 6.8 s |
 | Browser memory | 150 MB | 440 to 600 MB |
 
-The import limit is **1,000,000 rows**. Larger files are refused with a message. Notes:
+The limit for loading every row is **1,000,000 rows**. A bigger CSV is not refused: it is offered the **summary import** (next section). Notes:
 
 - Measured on a desktop computer in Chrome/Edge (Chromium). Other browsers and low-memory computers were not tested; plan on 8 GB of RAM or more for million-row files.
 - The Auto-dashboard previews use a 20,000-row sample on big files (and say so); the dashboard you pick uses every row.
-- For data bigger than that, or to keep a dashboard instant, summarise it first with a `GROUP BY` query in the From SQL window.
+- For data bigger than that, use the summary import below. To keep a dashboard instant, you can also summarise first with a `GROUP BY` query in the From SQL window.
 - Speed-ups so far: values are totalled as rows are read (no temporary lists), group lookups use no per-row strings, date buckets are remembered, the filtered rows are shared by all visuals on a page, and "share of total" style measures (`CALCULATE(…, ALL())`) are worked out once instead of once per group. That last one removed a case that took 23 s on 20,000 rows. A column-oriented engine could still be several times faster; it is not built.
+
+## Big files: summarise while importing (20 million rows and more)
+
+For a CSV / TSV / TXT file too big to hold record by record, use **Big file** in the top bar. The same dialog opens by itself when a file is over 90 MB, or has more than 1,000,000 rows. Nothing is uploaded and nothing costs anything.
+
+The file is read **once**, a piece at a time (the page stays usable, and there is a Cancel button). You choose what each column is for, and the dialog suggests it:
+
+* **Group by**: category, date (cut to a day / month / quarter / year step), year, and so on.
+* **Add up**: numbers such as revenue, cost, quantity.
+* **Leave out**: IDs, names, free text.
+
+What is kept is **one row for each combination of the group-by columns**, with the total, count, minimum and maximum of every add-up column, and how many records fed it. Memory depends on the number of groups, not the number of records.
+
+| Stays exact (for any grouping equal to or coarser than the one you chose) | Not available, and says so in plain words |
+|---|---|
+| Sum, average, minimum, maximum, count of a column; `COUNTROWS`; distinct count of a group-by column; share of total; margin %; any measure built from these | Median and distinct count of a number; `SUM([A]*[B])` (a formula inside `SUM`); `CALCULATE` conditions on a total column; filters and slicers on a total column; calculated columns; a finer date step than the one chosen |
+
+The Auto-dashboard, the Ask chat, Share (all three modes) and Save / Open work on summarised data and quote the original record count; History stores the same data and was not tested separately. The tests build the same report from the raw data and from the summary and require identical numbers (`src/tests/rollup.test.ts`, 43 tests), and a browser test does the same through the real dialog with 300,000 rows.
+
+Measured:
+
+| Test | Result |
+|---|---|
+| Chromium, 3,000,000 records (200 MB CSV), through the real dialog | 17 s; page frames never stalled more than 0.25 s; 290 MB browser memory afterwards; 105,600 groups |
+| Node, 20,000,000 generated records (8 columns, 259,200 groups), streamed without keeping them | 183 s including generating the text; every record counted; about 190 MB of live memory (peak process size 734 MB) |
+
+The 20-million-row run was **not** done in a browser with a 1.5 GB file; from the 3-million measurement a browser would be expected to take a few minutes, but that is an estimate. At most **500,000 groups** are kept: if the group-by columns make more, the import stops and says to group by fewer columns or use a coarser date step. A file that has to keep one row per record (for example an ID in "Group by") gains nothing from this. Dates cannot be cut finer later, and the first and last month of a summary are judged "partial" from the real first and last day recorded at import.
 
 ## Formula language
 
@@ -180,7 +207,7 @@ The editor shows a live result (or a plain-English error) as you type, and refus
 * **DAX subset.** No time intelligence (`TOTALYTD`, `SAMEPERIODLASTYEAR`), no `FILTER`/`VALUES`/`RANKX`, no variables.
   `CALCULATE` *narrows* the current rows (conditions are ANDed with existing filters) rather than overriding them, and
   `ALL()` clears only the visual's grouping — it keeps slicers and filters (like `ALLSELECTED`).
-* **Local only.** Data lives in your browser (limit 1,000,000 rows per file). No live connection to databases or APIs, no
+* **Local only.** Data lives in your browser (1,000,000 rows when every row is loaded; larger CSV files are summarised while importing). No live connection to databases or APIs, no
   scheduled refresh, no publishing service, no sign-in and no row-level security. Share by making a file per audience (see Sharing above); it cannot stop someone who has a file from reading the rows inside it, and there is no way to take a file back or make it expire.
 * **Fewer visuals than Power BI:** no matrix, map, gauge, waterfall, combo (bar + line) chart or custom visuals.
   Filters exist at page and report level, not per visual.

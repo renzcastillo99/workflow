@@ -7,11 +7,29 @@ export interface Column {
   type: ColType;
   /** Formula for calculated columns (evaluated once per row). */
   calc?: string;
+  /** Summarised data: this column holds a group's total, and these companions hold its non-blank count, smallest and largest value. */
+  rollMeasure?: { n: string; min: string; max: string };
+  /** Bookkeeping column of summarised data (row counts, minimums...). Never shown, never usable on its own. */
+  hidden?: boolean;
+}
+/** Set when the rows are not records but groups made while importing a file too big to hold row by row. */
+export interface Rollup {
+  /** Column holding how many source rows each group stands for. */
+  weight: string;
+  /** Rows in the file that were summarised. */
+  sourceRows: number;
+  /** Date columns were cut to this step (day, month, quarter or year). */
+  dateStep: Record<string, Grain>;
+  /** What the real dates looked like before they were cut to the step: first day, last day, and how many different days occur. */
+  dates?: Record<string, { min: number; max: number; days: number }>;
+  /** The file the groups came from. */
+  source: string;
 }
 export interface Dataset {
   name: string;
   columns: Column[];
   rows: Row[];
+  rollup?: Rollup;
 }
 
 export type AggFn = 'sum' | 'avg' | 'count' | 'distinct' | 'min' | 'max' | 'median';

@@ -80,6 +80,8 @@ export function defaultGrain(type: VisualType): Grain {
 }
 
 export function aggChoices(col: Column | undefined): AggFn[] {
+  // a total kept by a summary import can be summed, averaged, counted and ranged, but not medianed
+  if (col?.rollMeasure) return ['sum', 'avg', 'min', 'max', 'count'];
   return col?.type === 'number'
     ? ['sum', 'avg', 'min', 'max', 'median', 'count', 'distinct']
     : ['count', 'distinct'];
@@ -101,10 +103,11 @@ function wellDef(v: Visual, key: string): WellDef | undefined {
 export function dropOnWell(v: Visual, key: string, ref: FieldRef, cols: Map<string, Column>): Visual | null {
   const def = wellDef(v, key);
   if (!def) return null;
+  if (ref.kind === 'col' && cols.get(ref.name)?.hidden) return null;
   if (def.kind === 'dim') {
     if (ref.kind !== 'col') return null;
     const col = cols.get(ref.name);
-    if (!col) return null;
+    if (!col || col.rollMeasure) return null;
     const cur = v.dims[key] ?? [];
     const item = makeDim(v, col);
     const next = def.max && cur.length >= def.max ? [...cur.slice(0, def.max - 1), item] : [...cur, item];
@@ -121,7 +124,7 @@ export function dropOnWell(v: Visual, key: string, ref: FieldRef, cols: Map<stri
 /** Tick a field in the Fields pane: choose the most natural well, like Power BI does. */
 export function autoPlace(v: Visual, ref: FieldRef, cols: Map<string, Column>): Visual | null {
   const col = ref.kind === 'col' ? cols.get(ref.name) : undefined;
-  if (ref.kind === 'col' && !col) return null;
+  if (ref.kind === 'col' && (!col || col.hidden)) return null;
   const wells = WELLS[v.type];
   const isNumber = col?.type === 'number';
   const room = (w: WellDef) => {

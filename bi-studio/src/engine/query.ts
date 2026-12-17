@@ -14,6 +14,7 @@ import type {
 import { dateKey, dateKeyStart } from './dates';
 import { evaluate, makeEnv, parse, type Ctx, type Env } from './expr';
 import { keyOf, labelOf } from './infer';
+import { RollAcc, RollupError, checkExact, isRollColumn } from './rollup';
 
 export interface Group {
   keys: Key[];
@@ -96,6 +97,7 @@ export function filterRows(
   );
   if (!active.length) return ds.rows;
   const cmap = cols ?? new Map(ds.columns.map((c) => [c.name, c]));
+  for (const f of active) if (isRollColumn(cmap.get(f.field))) throw new RollupError(`${f.field} holds totals of summarised data, so it cannot be used as a filter or slicer. Filter by one of the group-by columns instead.`);
   const sig = JSON.stringify(active.map((f) => [f.field, cmap.get(f.field)?.type, f.grain, f.kind, f.values, f.min, f.max]));
   let slots = filterCache.get(ds.rows);
   if (!slots) filterCache.set(ds.rows, (slots = new Map()));
@@ -114,8 +116,18 @@ export function filterRows(
   return out;
 }
 
-function aggColumn(rows: Row[], field: string, fn: AggFn): Cell {
+function aggColumn(rows: Row[], field: string, fn: AggFn, env?: Env): Cell {
   const n = rows.length;
+  if (env?.rollup) {
+    const col = env.cols.get(field);
+    if (col?.hidden) throw new RollupError(`${field} is a bookkeeping column of the summary and cannot be used.`);
+    if (fn === 'median' || fn === 'distinct') checkExact(fn, field, col);
+    if (fn !== 'distinct') {
+      const a = new RollAcc(field, col, env.rollup.weight);
+      for (let i = 0; i < n; i++) a.addRow(rows[i]);
+      return a.result(fn);
+    }
+  }
   if (fn === 'count') {
     let k = 0;
     for (let i = 0; i < n; i++) {
@@ -155,6 +167,10 @@ class Acc {
   lo = 0;
   hi = 0;
   cnt = 0;
+  constructor(private readonly field: string = '') {}
+  addRow(r: Row): void {
+    this.add(r[this.field]);
+  }
   add(v: Cell | undefined): void {
     if (v !== null && v !== undefined && v !== '') this.cnt++;
     if (typeof v === 'number' && Number.isFinite(v)) {
@@ -211,13 +227,18 @@ export function runQuery(
     interface Bucket {
       keys: Key[];
       rows: Row[];
-      accs?: Acc[];
+      accs?: (Acc | RollAcc)[];
     }
     const order: Bucket[] = []; // buckets in the order their first row appeared
     // Plain column totals (sum / avg / min / max / count) are accumulated as rows go by; anything else
     // (measures, distinct count, median) needs the rows of each group.
     const stream = nd > 0 && spec.vals.length > 0 && spec.vals.every((v) => !v.measure && !!v.field && STREAMABLE.has(v.fn ?? 'sum'));
-    const fields = spec.vals.map((v) => v.field as string);
+    const roll = env.rollup;
+    const mkAcc = (field: string): Acc | RollAcc => {
+      if (!roll) return new Acc(field);
+      if (cols.get(field)?.hidden) throw new RollupError(`${field} is a bookkeeping column of the summary and cannot be used.`);
+      return new RollAcc(field, cols.get(field), roll.weight);
+    };
 
     if (nd === 0) {
       order.push({ keys: [], rows });
@@ -235,7 +256,7 @@ export function runQuery(
           if (i === nd - 1) {
             b = m.get(k) as Bucket | undefined;
             if (!b) {
-              b = { keys: nd === 1 ? [k] : keys, rows: [], accs: stream ? spec.vals.map(() => new Acc()) : undefined };
+              b = { keys: nd === 1 ? [k] : keys, rows: [], accs: stream ? spec.vals.map((v) => mkAcc(v.field as string)) : undefined };
               m.set(k, b);
               order.push(b);
             }
@@ -246,8 +267,8 @@ export function runQuery(
           }
         }
         if (stream) {
-          const accs = (b as Bucket).accs as Acc[];
-          for (let v = 0; v < accs.length; v++) accs[v].add(r[fields[v]]);
+          const accs = (b as Bucket).accs as (Acc | RollAcc)[];
+          for (let v = 0; v < accs.length; v++) accs[v].addRow(r);
         } else (b as Bucket).rows.push(r);
       }
     }
@@ -262,7 +283,7 @@ export function runQuery(
           if (!m) throw new Error('A measure used by this visual was deleted');
           vals[v.id] = evaluate(parse(m.expr), { ...base, rows: b.rows });
         } else if (v.field) {
-          vals[v.id] = b.accs ? b.accs[vi].result(v.fn ?? 'sum') : aggColumn(b.rows, v.field, v.fn ?? 'sum');
+          vals[v.id] = b.accs ? b.accs[vi].result(v.fn ?? 'sum') : aggColumn(b.rows, v.field, v.fn ?? 'sum', env);
         }
       }
       groups.push({

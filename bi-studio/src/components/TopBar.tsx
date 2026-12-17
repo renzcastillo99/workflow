@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { BarChart3, Copy, Database, Eye, FolderOpen, FileUp, History, LogOut, MessageCircleQuestion, Pencil, Printer, Redo2, Save, Share2, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
+import { BarChart3, Copy, Database, Eye, FolderOpen, FileUp, History, Layers, LogOut, MessageCircleQuestion, Pencil, Printer, Redo2, Save, Share2, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store';
 import { useAsk } from '../askStore';
-import { importFile } from '../engine/importers';
+import { BIG_FILE_BYTES, BIG_FILE_EXT, TooManyRowsError, importFile } from '../engine/importers';
+import { useSummary } from '../summaryStore';
 import { SQL_EXT, openSqlFile } from '../engine/sql';
 import { useSql } from '../sqlStore';
 import { downloadText, parseReportFile, type ReportFile } from '../engine/storage';
@@ -29,10 +30,18 @@ export function useFileActions() {
         useSql.getState().open(await openSqlFile(file)); // the dialog takes it from here
         return;
       }
+      if (BIG_FILE_EXT.test(file.name) && file.size > BIG_FILE_BYTES) {
+        useSummary.getState().open(file, `This file is ${(file.size / 1024 / 1024).toLocaleString('en-US', { maximumFractionDigits: 0 })} MB, too big to hold record by record in the browser, so it will be summarised while it is read.`);
+        return;
+      }
       const ds = await importFile(file); // validate first, so we never ask to replace the report for a bad file
       if (!confirmReplace()) return;
       newFromDataset(ds);
     } catch (e) {
+      if (e instanceof TooManyRowsError && BIG_FILE_EXT.test(file.name)) {
+        useSummary.getState().open(file, `${e.message} It can still be used: it will be summarised while it is read.`);
+        return;
+      }
       notify(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
       setBusy(false);
@@ -89,6 +98,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
   const { renameReport, undo, redo, setUi, addVisual } = useStore.getState();
   const importRef = useRef<HTMLInputElement>(null);
   const openRef = useRef<HTMLInputElement>(null);
+  const bigRef = useRef<HTMLInputElement>(null);
   const { busy, openReport, save, sample, handle } = fileActions;
   const viewing = useStore((s) => s.viewing);
 
@@ -140,6 +150,9 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         <button className={tb} disabled={busy} onClick={() => importRef.current?.click()} title="Import CSV, Excel (.xlsx), JSON, or a SQL database (.db / .sqlite / .sql dump)">
           <FileUp size={14} /> {busy ? 'Reading…' : 'Import data'}
         </button>
+        <button className={tb} disabled={busy} onClick={() => bigRef.current?.click()} title="A CSV with millions of rows? It is read once and summarised, so it stays fast. Free, nothing is uploaded.">
+          <Layers size={14} /> Big file
+        </button>
         <button className={tb} onClick={sample} title="Load the built-in Philippine retail sample">
           <Sparkles size={14} /> Sample data
         </button>
@@ -182,7 +195,9 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
           </button>
         ) : null}
         <input ref={importRef} type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.json,.db,.sqlite,.sqlite3,.db3,.sql" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handle(f); }} />
+
         <input ref={openRef} type="file" hidden accept=".json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openReport(f); }} />
+       <input ref={bigRef} type="file" hidden accept=".csv,.tsv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { if (useStore.getState().viewing) return useStore.getState().notify('Leave the shared report first (Exit in the top bar), then import data.'); useSummary.getState().open(f); } }} />
       </div>
       {view === 'report' && !readMode ? (
         <div className="flex items-center gap-0.5 border-t border-pbi-line bg-pbi-chrome px-3 py-1">

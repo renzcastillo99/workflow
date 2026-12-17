@@ -16,7 +16,7 @@ export function FieldsPane() {
   const [open, setOpen] = useState({ table: true, measures: true });
   const sel = report.pages.find((p) => p.id === pageId)?.visuals.find((v) => v.id === selectedId);
 
-  const cols = useMemo(() => ds.columns.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())), [ds.columns, q]);
+  const cols = useMemo(() => ds.columns.filter((c) => !c.hidden && c.name.toLowerCase().includes(q.toLowerCase())), [ds.columns, q]);
   const measures = useMemo(() => report.measures.filter((m) => m.name.toLowerCase().includes(q.toLowerCase())), [report.measures, q]);
 
   const row = (ref: FieldRef, label: string, icon: React.ReactNode, extra?: React.ReactNode) => (
@@ -58,7 +58,7 @@ export function FieldsPane() {
           {open.table ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           <Database size={13} className="text-pbi-yellow" style={{ color: '#C19C00' }} />
           <span className="truncate">{ds.name}</span>
-          <span className="ml-auto font-normal text-pbi-mute">{ds.rows.length.toLocaleString()}</span>
+          <span className="ml-auto font-normal text-pbi-mute">{(ds.rollup ? ds.rollup.sourceRows : ds.rows.length).toLocaleString()}</span>
         </button>
         {open.table ? (
           <div className="ml-3">

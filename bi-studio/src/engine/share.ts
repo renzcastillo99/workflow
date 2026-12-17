@@ -112,6 +112,14 @@ export function needsOf(report: Report, ds: Dataset, pages: Page[]): Needs {
       }
     }
   }
+  if (ds.rollup) {
+    // totals from a summary import are stored in several columns that only work together
+    for (const c of [...columns]) {
+      const rm = colByName.get(c)?.rollMeasure;
+      if (rm) [rm.n, rm.min, rm.max].forEach((n) => columns.add(n));
+    }
+    columns.add(ds.rollup.weight);
+  }
   return { columns, measures };
 }
 
@@ -204,7 +212,9 @@ export function buildShare(report: Report, ds: Dataset, o: ShareOptions): ShareP
   }
   if (summary) notes.unshift('Summary only: this file holds the finished charts, not the underlying rows.');
 
-  const dataset: Dataset = summary ? { name: ds.name, columns: [], rows: [] } : { name: ds.name, columns: plan.columns, rows: stripRows(plan.rows, plan.columns, plan.totalColumns) };
+  const dataset: Dataset = summary
+    ? { name: ds.name, columns: [], rows: [] }
+    : { name: ds.name, columns: plan.columns, rows: stripRows(plan.rows, plan.columns, plan.totalColumns), ...(ds.rollup ? { rollup: ds.rollup } : {}) };
   const out: Report = { ...report, pages: outPages, measures: plan.measures, filters: report.filters };
   return {
     app: 'bi-studio',
