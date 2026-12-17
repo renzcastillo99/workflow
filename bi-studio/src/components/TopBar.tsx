@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BarChart3, Database, Eye, FolderOpen, FileUp, Pencil, Printer, Redo2, Save, Sparkles, Table, Undo2 } from 'lucide-react';
+import { BarChart3, Database, Eye, FolderOpen, FileUp, Pencil, Printer, Redo2, Save, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store';
 import { importFile } from '../engine/importers';
 import { downloadText, parseReportFile, type ReportFile } from '../engine/storage';
@@ -24,7 +24,6 @@ export function useFileActions() {
       const ds = await importFile(file); // validate first, so we never ask to replace the report for a bad file
       if (!confirmReplace()) return;
       newFromDataset(ds);
-      notify(`Loaded ${ds.rows.length.toLocaleString()} rows and ${ds.columns.length} columns from ${file.name}. Tick fields in the Data pane to build visuals.`);
     } catch (e) {
       notify(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
@@ -86,6 +85,9 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         </button>
         <button className={tb} onClick={sample} title="Load the built-in Philippine retail sample">
           <Sparkles size={14} /> Sample data
+        </button>
+        <button className={`${tb} font-medium`} disabled={view !== 'report'} onClick={() => setUi({ wizard: true })} title="Let the analyst design a dashboard and write the measures for this data">
+          <WandSparkles size={14} /> Auto-dashboard
         </button>
         <button className={tb} onClick={() => openRef.current?.click()} title="Open a saved .bistudio.json report">
           <FolderOpen size={14} /> Open

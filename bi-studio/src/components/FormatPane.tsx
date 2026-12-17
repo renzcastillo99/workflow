@@ -127,6 +127,12 @@ function VisualFormat({ visual }: { visual: Visual }) {
         </Section>
       ) : null}
 
+      {t === 'card' ? (
+        <Section title="Options">
+          <Toggle label="Abbreviate millions (₱36M)" checked={!!visual.options.compact} onChange={(c) => opt('compact', c)} />
+        </Section>
+      ) : null}
+
       {cartesian || labelled || t === 'table' ? (
         <Section title="Options">
           {(cartesian && t !== 'line') && multi ? <Toggle label="Stacked" checked={!!visual.options.stacked} onChange={(c) => opt('stacked', c)} /> : null}

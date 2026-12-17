@@ -17,6 +17,7 @@ import { uid } from './engine/util';
 import { coerce } from './engine/infer';
 import { autoPlace, changeType, dropOnWell, removeRef, type FieldRef } from './engine/wells';
 import { check, computeColumn } from './engine/expr';
+import type { Design } from './engine/autodash';
 import {
   loadDatasetLocal,
   loadReportLocal,
@@ -44,15 +45,19 @@ interface State {
   ready: boolean;
   /** True while the browser is laying the page out for paper. */
   printing: boolean;
+  /** The Auto-dashboard ("AI analyst") dialog. */
+  wizard: boolean;
 
   // plumbing
   init: () => Promise<void>;
   notify: (msg: string) => void;
-  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId'>>) => void;
+  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard'>>) => void;
   loadAll: (ds: Dataset, report: Report) => void;
   newFromDataset: (ds: Dataset) => void;
   loadSample: () => void;
   loadFile: (f: ReportFile) => void;
+  /** Put an Auto-analyst design into the report (replace everything, or add its pages). */
+  applyDesign: (d: Design, currency: string, mode: 'replace' | 'append') => void;
   undo: () => void;
   redo: () => void;
   commit: (fn: (r: Report) => Report) => void;
@@ -148,6 +153,7 @@ export const useStore = create<State>((set, get) => {
     toast: null,
     ready: false,
     printing: false,
+    wizard: false,
 
     init: async () => {
       const [ds, rep] = [await loadDatasetLocal(), loadReportLocal()];
@@ -166,13 +172,44 @@ export const useStore = create<State>((set, get) => {
       const r = emptyReport();
       r.name = ds.name;
       get().loadAll(ds, r);
-      set({ view: 'report' });
+      set({ view: 'report', wizard: true });
     },
     loadSample: () => {
       const r = buildSampleReport();
       get().loadAll(buildSampleDataset(), r);
     },
     loadFile: (f) => get().loadAll(f.dataset, f.report),
+    applyDesign: (d, currency, mode) => {
+      const cur = get().report;
+      const replace = mode === 'replace';
+      const kept = replace ? [] : cur.measures;
+      // reuse a measure the report already has (same id, or same name) instead of duplicating it
+      const remap = new Map<string, string>();
+      const added: Measure[] = [];
+      for (const m of d.measures) {
+        const have = kept.find((x) => x.id === m.id) ?? kept.find((x) => x.name === m.name);
+        if (have) remap.set(m.id, have.id);
+        else added.push(m);
+      }
+      const fixVisual = (v: Visual): Visual => ({
+        ...v,
+        id: uid('v'),
+        dims: Object.fromEntries(Object.entries(v.dims).map(([k, l]) => [k, l.map((f) => ({ ...f, id: uid('f') }))])),
+        vals: Object.fromEntries(
+          Object.entries(v.vals).map(([k, l]) => [k, l.map((f) => ({ ...f, id: uid('f'), measure: f.measure ? remap.get(f.measure) ?? f.measure : undefined }))]),
+        ),
+      });
+      const pages: Page[] = d.pages.map((p) => ({ ...p, id: uid('p'), filters: [...p.filters], visuals: p.visuals.map(fixVisual) }));
+      commit((r) => ({
+        ...r,
+        theme: d.theme,
+        currency,
+        measures: [...kept, ...added],
+        // appending: keep the pages that have content, drop blank placeholders
+        pages: replace ? pages : [...r.pages.filter((p) => p.visuals.length > 0), ...pages],
+      }));
+      set({ pageId: pages[0].id, selectedId: null, cross: null, wizard: false });
+    },
     undo: () =>
       set((s) => {
         const prev = s.past[s.past.length - 1];

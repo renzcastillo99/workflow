@@ -63,6 +63,8 @@ export interface VisualOptions {
   fontSize?: number;
   bold?: boolean;
   totals?: boolean;
+  /** Card: abbreviate millions and above (₱36M) so a row of KPI cards reads evenly. */
+  compact?: boolean;
   /** Slicer: show choices as horizontal tiles instead of a checkbox list. */
   tiles?: boolean;
   /** Slicer: selected list keys. */

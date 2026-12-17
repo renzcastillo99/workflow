@@ -7,8 +7,8 @@ export function CardVisual({ res, report, visual }: { res: VisualResult; report:
   const def = res.defs[0];
   if (!def) return <Hint text="Add a field or measure to Value." />;
   const v = res.out.groups[0]?.vals[def.id] ?? null;
-  // Exact figures read better on a KPI card; only abbreviate the truly huge.
-  const big = typeof v === 'number' ? Math.abs(v) >= 1e9 : false;
+  // Exact figures read better on a KPI card; abbreviate millions only when asked, billions always.
+  const big = typeof v === 'number' ? Math.abs(v) >= (visual.options.compact ? 1e6 : 1e9) : false;
   const text = v === null ? '(Blank)' : formatValue(v, def.fmt, report.currency, big);
   return (
     <div className="flex h-full w-full items-center justify-center overflow-hidden [container-type:size]">

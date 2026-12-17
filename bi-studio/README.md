@@ -12,6 +12,8 @@ npm test           # unit tests for the data/formula engine
 npm run build      # type-check + production build into dist/
 ```
 
+**Import a file and it designs the dashboard for you** — see [Auto-dashboard](#auto-dashboard-the-analyst) below.
+
 It opens on a sample Philippine retail dataset (1,380 orders, 2023–2024) with a two-page dashboard so you can explore
 before importing your own data.
 
@@ -27,6 +29,35 @@ before importing your own data.
 | **Model** | Measures and calculated columns with a live-preview formula editor (see below). |
 | **Report** | Multiple pages, drag/resize grid, undo/redo (`Ctrl+Z` / `Ctrl+Y`), reading view, 5 colour themes, currency symbol (default ₱), per-visual CSV export, print / save as PDF (fits one A4 landscape sheet). |
 | **Files** | `Save` downloads `<name>.bistudio.json` containing the report *and* its data; `Open` (or dropping it on the window) restores it. The working copy is also autosaved in the browser (IndexedDB + localStorage). |
+
+## Auto-dashboard (the analyst)
+
+After every import (and any time from **Auto-dashboard** in the top bar) the analyst reads the data and drafts three
+dashboards. You pick the one you like; everything stays fully editable afterwards.
+
+1. **It works out what each column means** — date, money, cost, quantity, unit price, rate, category, identifier —
+   from names *and* values. `Order ID` is an identifier (not summed), `Unit Price` is averaged (not summed), `Discount %`
+   is shown as a percentage, constant columns are ignored, and `Status`-style columns become slicers rather than the
+   main breakdown.
+2. **It writes the DAX measures** — `Total Revenue`, `Total Cost`, `Profit`, `Margin %`, `Orders`
+   (`DISTINCTCOUNT` when ids repeat), `Customers`, `Avg Revenue per Order`, `Revenue Share %` (`CALCULATE … ALL()`).
+   They appear in the Data pane and can be edited like any measure. Measures already in the report are reused, not duplicated.
+3. **It writes the findings** — headline total, latest month vs the previous one, year over year, the dimension that
+   drives the result (or "spread evenly" when nothing does), and where margin differs most. Partial months are never
+   compared: only the first and last month of the data can be partial, and they count only if the data reaches the
+   edge of the month.
+4. **It offers three designs, previewed live** from your real data: *Executive overview* (one page, recommended),
+   *Analyst deep-dive* (three pages: overview, drivers with treemap/scatter/quarterly mix, detail table) and
+   *KPI scorecard* (dense, number-first).
+5. **You can steer it** before choosing: the main number, the date column (or none), which columns to break down by,
+   and the currency symbol. On a report that already has visuals you choose *add as new pages* (default) or *replace*.
+   `Ctrl+Z` undoes a design in one step.
+
+**What it is not.** This is a rule-based analyst, not a language model: it is fast, free, works offline and your data
+never leaves the machine, but it only knows the patterns it was written for (sales / orders / subscriptions / tickets
+style tables). It cannot answer free-form questions. The written findings are static text computed when the design is
+applied; they do not update when you filter. Currency is not detected from the file — set the symbol in the dialog.
+Data is analysed on a sample of up to 60,000 rows for column typing; findings use every row.
 
 ## Formula language
 
@@ -70,10 +101,11 @@ src/engine/        pure TypeScript, no React — unit tested
   infer.ts         type inference & parsing        expr.ts     formula tokenizer / parser / evaluator
   query.ts         filters, group-by, aggregation  wells.ts    which field goes in which well
   visualQuery.ts   a visual's wells → a query      sample.ts   sample dataset + default report
+  profile.ts       what each column means          autodash.ts measures, findings and 3 dashboard designs
 src/store.ts       zustand store: report, dataset, undo history, selection, cross-filter
 src/components/    Canvas (react-grid-layout), VisualFrame, panes, dialogs, Data view
 src/components/visuals/   one renderer per visual type (Recharts for the charts)
-src/tests/         vitest: formulas, inference, grouping, filters, field placement
+src/tests/         vitest: formulas, inference, grouping, filters, field placement, auto-analyst on varied datasets
 ```
 
 Stack: React 18, TypeScript, Vite, Tailwind, Recharts, react-grid-layout, zustand, PapaParse, read-excel-file.
