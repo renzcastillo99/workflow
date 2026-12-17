@@ -11,7 +11,7 @@ export function Logo({ size = 28 }: { size?: number }) {
         <rect x="8.3" y="7" width="3.4" height="10" rx="1.2" fill="#fff" />
         <rect x="13.6" y="3.5" width="3.4" height="13.5" rx="1.2" fill="#fff" fillOpacity=".85" />
       </svg>
-      <span className="absolute -right-0.5 -top-0.5 h-[7px] w-[7px] rounded-full bg-sun ring-2 ring-white" />
+      <span className="absolute -right-0.5 -top-0.5 h-[7px] w-[7px] rounded-full bg-sun ring-2 ring-surface" />
     </span>
   );
 }

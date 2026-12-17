@@ -96,7 +96,7 @@ function FilterCard({ f, ds, onChange, onRemove }: { f: Filter; ds: Dataset; onC
         </button>
       </div>
       {!col ? (
-        <div className="text-[11px] text-red-700">This column no longer exists.</div>
+        <div className="text-[11px] text-danger">This column no longer exists.</div>
       ) : f.kind === 'in' ? (
         <ListEditor f={f} ds={ds} col={col} onChange={onChange} />
       ) : (
@@ -136,7 +136,7 @@ function ListEditor({ f, ds, col, onChange }: { f: Filter; ds: Dataset; col: Col
         ))}
       </div>
       {sel.length ? (
-        <button onClick={() => onChange({ values: [] })} className="mt-1 text-accent hover:underline">
+        <button onClick={() => onChange({ values: [] })} className="mt-1 text-accent-fg hover:underline">
           Clear ({sel.length})
         </button>
       ) : (

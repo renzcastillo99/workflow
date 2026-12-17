@@ -18,7 +18,7 @@ export function PageTabs() {
             key={p.id}
             role="tab"
             aria-selected={on}
-            className={`group flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs ${on ? 'border-white/80 bg-white/80 font-semibold shadow-card' : 'border-transparent text-mute hover:bg-white/60'}`}
+            className={`group flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs ${on ? 'border-hi/80 bg-surface/80 font-semibold shadow-card' : 'border-transparent text-mute hover:bg-surface/60'}`}
             onClick={() => setPage(p.id)}
             onDoubleClick={() => !readMode && setEditing(p.id)}
           >
@@ -64,7 +64,7 @@ export function PageTabs() {
         );
       })}
       {!readMode ? (
-        <button onClick={addPage} aria-label="Add page" title="Add page" className="ml-1 rounded p-1.5 text-mute hover:bg-white hover:text-ink">
+        <button onClick={addPage} aria-label="Add page" title="Add page" className="ml-1 rounded p-1.5 text-mute hover:bg-surface hover:text-ink">
           <Plus size={14} />
         </button>
       ) : null}

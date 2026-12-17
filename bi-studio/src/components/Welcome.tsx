@@ -62,13 +62,13 @@ export function Welcome({ fileActions }: { fileActions: Actions }) {
   const Card = ({ icon, title, text, onClick, primary }: { icon: React.ReactNode; title: string; text: string; onClick: () => void; primary?: boolean }) => (
     <button
       onClick={onClick}
-      className={`group flex items-start gap-3 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lift ${primary ? 'border-accent-ring bg-accent-soft/70' : 'border-white bg-white/70 shadow-card hover:bg-white'}`}
+      className={`group flex items-start gap-3 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lift ${primary ? 'border-accent-ring bg-accent-soft/70' : 'border-hi bg-surface/70 shadow-card hover:bg-surface'}`}
     >
-      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-accent text-white shadow-[0_4px_10px_rgba(91,91,214,.35)]' : 'bg-white text-accent shadow-card'}`}>{icon}</span>
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-accent text-white shadow-[0_4px_10px_rgba(91,91,214,.35)]' : 'bg-surface text-accent-fg shadow-card'}`}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1 text-[14px] font-semibold text-ink">
           {title}
-          <ArrowRight size={14} className="-translate-x-1 text-accent opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
+          <ArrowRight size={14} className="-translate-x-1 text-accent-fg opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
         </span>
         <span className="mt-0.5 block text-xs leading-snug text-mute">{text}</span>
       </span>
@@ -76,19 +76,19 @@ export function Welcome({ fileActions }: { fileActions: Actions }) {
   );
 
   const Pill = ({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) => (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1 text-[11.5px] text-ink/80 shadow-card">
-      <span className="text-accent">{icon}</span>
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface/70 px-3 py-1 text-[11.5px] text-ink/80 shadow-card">
+      <span className="text-accent-fg">{icon}</span>
       {children}
     </span>
   );
 
   return (
-    <div className="fade-in fixed inset-0 z-[55] flex items-center justify-center overflow-auto bg-white/25 p-4 backdrop-blur-md" role="presentation" onMouseDown={close}>
+    <div className="fade-in fixed inset-0 z-[55] flex items-center justify-center overflow-auto bg-surface/25 p-4 backdrop-blur-md" role="presentation" onMouseDown={close}>
       <div role="dialog" aria-label="Welcome to BI Studio" onMouseDown={(e) => e.stopPropagation()} className="pop-in glass-strong my-auto w-full max-w-[860px] rounded-[28px] p-8 shadow-pop sm:p-10">
         <div className="flex items-center gap-3">
           <Logo size={44} />
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">BI Studio</div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-fg">BI Studio</div>
             <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ink">Welcome. Let’s turn your data into something you can see.</h1>
           </div>
         </div>
@@ -104,7 +104,7 @@ export function Welcome({ fileActions }: { fileActions: Actions }) {
         </div>
 
         {hasWork ? (
-          <button onClick={close} className="mt-4 inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-[13px] font-medium text-accent hover:underline">
+          <button onClick={close} className="mt-4 inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-[13px] font-medium text-accent-fg hover:underline">
             Continue with “{name}” <ArrowRight size={14} />
           </button>
         ) : null}

@@ -35,7 +35,7 @@ export function UnlockDialog({ text }: { text: string }) {
         </p>
         <input autoFocus type="password" aria-label="Password" className={inputCls} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password" />
         {err ? (
-          <p role="alert" className="mt-2 text-xs text-red-700">
+          <p role="alert" className="mt-2 text-xs text-danger">
             {err}
           </p>
         ) : null}

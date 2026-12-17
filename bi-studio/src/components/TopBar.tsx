@@ -11,6 +11,7 @@ import { ShareError, ShareLockedError, decodeShare, isLockedShare, isShareText }
 import { VISUAL_NAMES } from '../engine/wells';
 import { VISUAL_ICONS } from './icons';
 import { Logo } from './Logo';
+import { AppearanceToggle } from './AppearanceToggle';
 import type { VisualType } from '../types';
 
 const INSERT: VisualType[] = ['column', 'bar', 'line', 'area', 'pie', 'donut', 'treemap', 'scatter', 'card', 'table', 'slicer', 'text'];
@@ -103,7 +104,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
   const { busy, openReport, save, sample, handle } = fileActions;
   const viewing = useStore((s) => s.viewing);
 
-  const tb = 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-white/70 hover:shadow-card disabled:opacity-35 disabled:shadow-none disabled:hover:bg-transparent';
+  const tb = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-surface/70 hover:shadow-card disabled:opacity-35 disabled:shadow-none disabled:hover:bg-transparent';
 
   if (viewing) {
     // a shared report: look, filter, print. Nothing else.
@@ -122,6 +123,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
               <Copy size={14} /> Make my own copy
             </button>
           ) : null}
+          <AppearanceToggle className={`${tb} border border-line`} />
           <button className={`${tb} border border-line`} onClick={() => useStore.getState().exitViewer()} title="Close this shared report and go back to your own">
             <LogOut size={14} /> Exit
           </button>
@@ -132,8 +134,8 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
 
   return (
     <header className="glass relative z-20 shrink-0 border-b print:hidden">
-      <div className="flex items-center gap-1 px-3 py-1.5">
-        <button onClick={() => setUi({ welcome: true })} title="Home: start something new" aria-label="Home" className="mr-2 flex items-center gap-2 rounded-xl py-0.5 pl-0.5 pr-2 hover:bg-white/70">
+      <div className="flex items-center gap-1 overflow-x-auto px-3 py-1.5">
+        <button onClick={() => setUi({ welcome: true })} title="Home: start something new" aria-label="Home" className="mr-2 flex items-center gap-2 rounded-xl py-0.5 pl-0.5 pr-2 hover:bg-surface/70">
           <Logo size={28} />
           <span className="text-sm font-semibold tracking-[-0.01em]">BI Studio</span>
         </button>
@@ -141,7 +143,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
           aria-label="Report name"
           value={name}
           onChange={(e) => renameReport(e.target.value)}
-          className="w-52 rounded-lg border border-transparent bg-white/0 px-2 py-1 text-xs font-medium hover:border-white/80 hover:bg-white/60 focus:border-accent focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent-ring"
+          className="w-52 rounded-lg border border-transparent bg-surface/0 px-2 py-1 text-xs font-medium hover:border-hi/80 hover:bg-surface/60 focus:border-accent focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent-ring"
         />
         <div className="mx-1.5 h-5 w-px bg-line" />
         <button className={`${tb} !bg-accent !text-white !shadow-[0_2px_8px_rgba(91,91,214,.35)] hover:!bg-accent-hover disabled:!opacity-60`} disabled={busy} onClick={() => importRef.current?.click()} title="Import CSV, Excel (.xlsx), JSON, or a SQL database (.db / .sqlite / .sql dump)">
@@ -154,10 +156,10 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
           <Sparkles size={14} /> Sample data
         </button>
         <div className="mx-1.5 h-5 w-px bg-line" />
-        <button className={`${tb} bg-accent-soft text-accent hover:!bg-accent-ring/60`} disabled={view !== 'report'} onClick={() => setUi({ wizard: true })} title="Let the analyst design a dashboard and write the measures for this data">
+        <button className={`${tb} bg-accent-soft text-accent-fg hover:!bg-accent-ring/60`} disabled={view !== 'report'} onClick={() => setUi({ wizard: true })} title="Let the analyst design a dashboard and write the measures for this data">
           <WandSparkles size={14} /> Auto-dashboard
         </button>
-        <button className={`${tb} bg-accent-soft text-accent hover:!bg-accent-ring/60`} onClick={() => useAsk.getState().setOpen(!useAsk.getState().open)} title="Ask questions about your data in plain English — free, works offline">
+        <button className={`${tb} bg-accent-soft text-accent-fg hover:!bg-accent-ring/60`} onClick={() => useAsk.getState().setOpen(!useAsk.getState().open)} title="Ask questions about your data in plain English — free, works offline">
           <MessageCircleQuestion size={14} /> Ask
         </button>
         <div className="mx-1.5 h-5 w-px bg-line" />
@@ -184,13 +186,16 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
           <Redo2 size={14} />
         </button>
         <div className="flex-1" />
+        <AppearanceToggle className={`${tb} border border-hi/80 bg-surface/50`} />
         {view === 'report' ? (
           <button
-            className={`${tb} border ${readMode ? 'border-accent-ring bg-accent-soft text-accent' : 'border-white/80 bg-white/50'}`}
+            className={`${tb} border ${readMode ? 'border-accent-ring bg-accent-soft text-accent-fg' : 'border-hi/80 bg-surface/50'}`}
             aria-pressed={readMode}
+            aria-label={readMode ? 'Back to editing' : 'Reading view'}
+            title={readMode ? 'Back to editing' : 'Reading view'}
             onClick={() => setUi({ readMode: !readMode, selectedId: null })}
           >
-            {readMode ? <Pencil size={14} /> : <Eye size={14} />} {readMode ? 'Back to editing' : 'Reading view'}
+            {readMode ? <Pencil size={14} /> : <Eye size={14} />} <span className="hidden 2xl:inline">{readMode ? 'Back to editing' : 'Reading view'}</span>
           </button>
         ) : null}
         <input ref={importRef} type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.json,.db,.sqlite,.sqlite3,.db3,.sql" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handle(f); }} />
@@ -199,12 +204,12 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
        <input ref={bigRef} type="file" hidden accept=".csv,.tsv,.txt" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { if (useStore.getState().viewing) return useStore.getState().notify('Leave the shared report first (Exit in the top bar), then import data.'); useSummary.getState().open(f); } }} />
       </div>
       {view === 'report' && !readMode ? (
-        <div className="flex items-center gap-0.5 border-t border-white/50 bg-white/30 px-3 py-1">
+        <div className="flex items-center gap-0.5 border-t border-hi/50 bg-surface/30 px-3 py-1">
           <span className="mr-2 text-[11px] font-semibold uppercase tracking-wide text-mute">Insert</span>
           {INSERT.map((t) => {
             const Icon = VISUAL_ICONS[t];
             return (
-              <button key={t} title={`Add ${VISUAL_NAMES[t].toLowerCase()}`} aria-label={`Add ${VISUAL_NAMES[t]}`} onClick={() => addVisual(t)} className="flex h-8 w-8 items-center justify-center rounded hover:bg-white hover:shadow-sm">
+              <button key={t} title={`Add ${VISUAL_NAMES[t].toLowerCase()}`} aria-label={`Add ${VISUAL_NAMES[t]}`} onClick={() => addVisual(t)} className="flex h-8 w-8 items-center justify-center rounded hover:bg-surface hover:shadow-sm">
                 <Icon size={17} />
               </button>
             );
@@ -224,7 +229,7 @@ export function LeftRail() {
       onClick={() => setUi({ view: id })}
       aria-label={`${label} view`}
       aria-pressed={view === id}
-      className={`relative mx-auto flex w-11 flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] ${view === id ? 'bg-white/80 font-semibold text-ink shadow-card' : 'text-mute hover:bg-white/60'}`}
+      className={`relative mx-auto flex w-11 flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] ${view === id ? 'bg-surface/80 font-semibold text-ink shadow-card' : 'text-mute hover:bg-surface/60'}`}
     >
       {view === id ? <span className="absolute -left-1.5 inset-y-2.5 w-[3px] rounded-r bg-accent" /> : null}
       {icon}

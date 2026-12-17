@@ -54,11 +54,11 @@ function BlockView({ b }: { b: Block }) {
       );
     case 'stat':
       return (
-        <div className="rounded border border-line bg-white px-3 py-2">
+        <div className="rounded border border-line bg-surface px-3 py-2">
           <div className="text-[11px] uppercase tracking-wide text-mute">{b.label}</div>
           <div className="text-2xl font-semibold leading-tight text-ink">{b.value}</div>
           {b.sub ? (
-            <div className={`text-[11px] ${b.tone === 'up' ? 'text-emerald-700' : b.tone === 'down' ? 'text-red-700' : 'text-mute'}`}>
+            <div className={`text-[11px] ${b.tone === 'up' ? 'text-good' : b.tone === 'down' ? 'text-danger' : 'text-mute'}`}>
               {b.tone === 'up' ? '▲ ' : b.tone === 'down' ? '▼ ' : ''}
               {b.sub}
             </div>
@@ -68,7 +68,7 @@ function BlockView({ b }: { b: Block }) {
     case 'table':
       return (
         <div>
-          <div className="overflow-x-auto rounded border border-line bg-white">
+          <div className="overflow-x-auto rounded border border-line bg-surface">
             <table className="w-full text-[12px]">
               <thead>
                 <tr className="bg-chrome text-left text-[11px] text-mute">
@@ -113,7 +113,7 @@ function BotMessage({ m, onSend, onAdd, report, model }: { m: ChatMessage; onSen
         </div>
       ) : null}
       {a.warnings.map((w, i) => (
-        <div key={i} className="flex gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-[12px] text-amber-900">
+        <div key={i} className="flex gap-1.5 rounded border border-warn/40 bg-warn/10 px-2 py-1.5 text-[12px] text-warn">
           <TriangleAlert size={13} className="mt-0.5 shrink-0" />
           <span>{w}</span>
         </div>
@@ -122,7 +122,7 @@ function BotMessage({ m, onSend, onAdd, report, model }: { m: ChatMessage; onSen
         <BlockView key={i} b={b} />
       ))}
       {a.visual ? (
-        <div className="overflow-hidden rounded border border-line bg-white" data-testid="ask-chart">
+        <div className="overflow-hidden rounded border border-line bg-surface" data-testid="ask-chart">
           <div className="h-[210px]" data-ask-preview>
             <VisualFrame visual={{ ...a.visual.visual, showTitle: true }} ds={ds} report={previewReport} env={model.env} ambient={[]} cross={null} onCross={noop} colors={colors} editing={false} selected={false} />
           </div>
@@ -133,7 +133,7 @@ function BotMessage({ m, onSend, onAdd, report, model }: { m: ChatMessage; onSen
             <button
               onClick={() => onAdd(m)}
               disabled={m.added}
-              className="shrink-0 rounded bg-ink px-2.5 py-1 text-[11px] font-medium text-white hover:bg-black disabled:bg-emerald-700"
+              className="shrink-0 rounded bg-ink px-2.5 py-1 text-[11px] font-medium text-paper hover:bg-ink/80 disabled:bg-good"
             >
               {m.added ? '✓ Added to page' : 'Add to dashboard'}
             </button>
@@ -163,7 +163,7 @@ function BotMessage({ m, onSend, onAdd, report, model }: { m: ChatMessage; onSen
 
 function Chip({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-left text-[11.5px] text-ink hover:border-accent hover:text-accent">
+    <button onClick={onClick} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-left text-[11.5px] text-ink hover:border-accent hover:text-accent-fg">
       <CornerDownRight size={11} className="shrink-0 text-mute" />
       {children}
     </button>
@@ -215,7 +215,7 @@ export function ChatPanel() {
 
   return (
     <aside role="dialog" aria-label="Ask your data" className="fixed bottom-0 right-0 top-0 z-50 flex w-[420px] max-w-[96vw] flex-col glass-strong border-l shadow-pop print:hidden" data-testid="ask-panel">
-      <div className="flex items-center gap-2 border-b border-white/60 bg-white/50 px-3 py-2.5">
+      <div className="flex items-center gap-2 border-b border-hi/60 bg-surface/50 px-3 py-2.5">
         <Logo size={28} />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold leading-tight">Ask your data</div>
@@ -234,7 +234,7 @@ export function ChatPanel() {
       <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-live="polite">
         {messages.length === 0 ? (
           <div className="space-y-3">
-            <div className="rounded border border-line bg-white p-3 text-[12.5px] leading-snug text-ink/90">
+            <div className="rounded border border-line bg-surface p-3 text-[12.5px] leading-snug text-ink/90">
               <p className="font-medium text-ink">Ask a question about {ds.name} in plain English.</p>
               <p className="mt-1">
                 I work out the numbers from your data, show how I read your question, and can put the chart on your dashboard. I am not an AI model — I understand common analyst questions, and I say so when I do not.
@@ -253,7 +253,7 @@ export function ChatPanel() {
         {messages.map((m) =>
           m.role === 'user' ? (
             <div key={m.id} className="flex justify-end">
-              <div className="max-w-[85%] rounded-lg rounded-br-sm bg-ink px-3 py-1.5 text-[13px] text-white" data-testid="ask-user">
+              <div className="max-w-[85%] rounded-lg rounded-br-sm bg-ink px-3 py-1.5 text-[13px] text-paper" data-testid="ask-user">
                 {m.text}
               </div>
             </div>
@@ -268,7 +268,7 @@ export function ChatPanel() {
           e.preventDefault();
           send(draft);
         }}
-        className="flex items-center gap-2 border-t border-white/60 bg-white/50 p-2.5"
+        className="flex items-center gap-2 border-t border-hi/60 bg-surface/50 p-2.5"
       >
         <input
           ref={input}

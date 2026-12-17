@@ -106,7 +106,7 @@ export function AutoDashboard() {
   return (
     <Modal title="Auto-dashboard" onClose={close} width={1280}>
       <div className="mb-3 flex items-start gap-2">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent-fg">
           <WandSparkles size={17} />
         </span>
         <div>
@@ -171,7 +171,7 @@ export function AutoDashboard() {
               <legend className="mb-1 text-mute">Break it down by</legend>
               <div className="flex flex-wrap gap-1.5">
                 {dimNames.slice(0, 10).map((n) => (
-                  <label key={n} className={`flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${chosenDims.has(n) ? 'border-accent bg-blue-50' : 'border-line'}`}>
+                  <label key={n} className={`flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${chosenDims.has(n) ? 'border-accent bg-accent-soft' : 'border-line'}`}>
                     <input type="checkbox" className="accent-accent" checked={chosenDims.has(n)} onChange={() => toggleDim(n)} />
                     {n}
                   </label>
@@ -180,7 +180,7 @@ export function AutoDashboard() {
             </fieldset>
           ) : null}
           {p.notes.length ? (
-            <ul className="mt-2 space-y-0.5 rounded bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
+            <ul className="mt-2 space-y-0.5 rounded bg-warn/10 px-2 py-1.5 text-[11px] text-warn">
               {p.notes.map((n) => (
                 <li key={n}>{n}</li>
               ))}
@@ -235,7 +235,7 @@ export function AutoDashboard() {
       ) : null}
       <div className={`mt-3 grid gap-3 lg:grid-cols-3 ${stale ? 'opacity-60' : ''}`}>
         {a.designs.map((d, i) => (
-          <article key={d.id} className="flex flex-col overflow-hidden rounded border border-line bg-white shadow-sm" aria-label={`${d.name} design`}>
+          <article key={d.id} className="flex flex-col overflow-hidden rounded border border-line bg-surface shadow-sm" aria-label={`${d.name} design`}>
             <div className="border-b border-line">
               <DesignPreview design={d} ds={previewDs} base={report} currency={deferred.currency} />
             </div>

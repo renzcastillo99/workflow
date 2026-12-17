@@ -135,9 +135,9 @@ export function FormulaDialog() {
             placeholder={isColumn ? '[Revenue] - [Cost]' : 'DIVIDE(SUM([Revenue]) - SUM([Cost]), SUM([Revenue]))'}
           />
         </Field>
-        <div aria-live="polite" className={`min-h-[18px] text-xs ${result && !result.ok ? 'text-red-700' : 'text-green-700'}`}>
-          {nameErr && name ? <span className="text-red-700">{nameErr}</span> : result && !result.ok ? `✗ ${result.error}` : preview ? `✓ ${preview}` : ''}
-          {saveErr ? <span className="block text-red-700">{saveErr}</span> : null}
+        <div aria-live="polite" className={`min-h-[18px] text-xs ${result && !result.ok ? 'text-danger' : 'text-good'}`}>
+          {nameErr && name ? <span className="text-danger">{nameErr}</span> : result && !result.ok ? `✗ ${result.error}` : preview ? `✓ ${preview}` : ''}
+          {saveErr ? <span className="block text-danger">{saveErr}</span> : null}
         </div>
 
         <div>

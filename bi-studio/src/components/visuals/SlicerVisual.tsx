@@ -49,7 +49,7 @@ function ListSlicer({ visual, ds, env, ambient, update }: Pick<BodyProps, 'visua
             <button
               key={String(i.key)}
               onClick={() => toggle(i.key)}
-              className={`rounded border px-3 py-1 text-xs transition-colors ${on ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:bg-chrome'}`}
+              className={`rounded border px-3 py-1 text-xs transition-colors ${on ? 'border-ink bg-ink text-paper' : 'border-line bg-surface hover:bg-chrome'}`}
             >
               {i.label}
             </button>
@@ -80,7 +80,7 @@ function ListSlicer({ visual, ds, env, ambient, update }: Pick<BodyProps, 'visua
         ))}
       </div>
       {selected.length ? (
-        <button onClick={clear} className="mt-1 self-start rounded px-1.5 py-0.5 text-accent hover:underline">
+        <button onClick={clear} className="mt-1 self-start rounded px-1.5 py-0.5 text-accent-fg hover:underline">
           Clear selection
         </button>
       ) : null}
@@ -108,7 +108,7 @@ function RangeSlicer({ visual, isDate, update }: { visual: Visual; isDate: boole
         <input type={type} value={show(max)} onChange={(e) => set('max', e.target.value)} className="w-full rounded border border-line px-1.5 py-1" />
       </label>
       {min != null || max != null ? (
-        <button onClick={() => update((v) => ({ ...v, options: { ...v.options, min: null, max: null } }))} className="self-start text-accent hover:underline">
+        <button onClick={() => update((v) => ({ ...v, options: { ...v.options, min: null, max: null } }))} className="self-start text-accent-fg hover:underline">
           Clear
         </button>
       ) : null}

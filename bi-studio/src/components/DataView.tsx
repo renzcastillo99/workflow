@@ -53,7 +53,7 @@ export function DataView() {
                     <span className="inline-flex items-center gap-1.5">
                       <ColIcon type={c.type} />
                       {c.name}
-                      {c.calc ? <span className="rounded bg-white px-1 text-[10px] font-normal text-mute">fx</span> : null}
+                      {c.calc ? <span className="rounded bg-surface px-1 text-[10px] font-normal text-mute">fx</span> : null}
                     </span>
                   </th>
                 ))}
@@ -117,7 +117,7 @@ function ColumnPanel({ col, onGone, onRenamed }: { col: Column; onGone: () => vo
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} disabled={!!col.calc} className={inputCls} />
         </Field>
-        {err ? <div className="text-[11px] text-red-700">{err}</div> : null}
+        {err ? <div className="text-[11px] text-danger">{err}</div> : null}
         <Field label="Data type">
           <select
             value={col.type}
@@ -161,7 +161,7 @@ function ColumnPanel({ col, onGone, onRenamed }: { col: Column; onGone: () => vo
       </Section>
       <div className="p-3">
         <button
-          className={`${btn} text-red-700`}
+          className={`${btn} text-danger`}
           onClick={() => {
             if (confirm(`Delete column "${col.name}"? Visuals using it will lose that field.`)) {
               deleteColumn(col.name);

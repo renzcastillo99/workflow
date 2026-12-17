@@ -181,7 +181,7 @@ The 20-million-row run was **not** done in a browser with a 1.5 GB file; from th
 
 ## The look: calm, translucent, welcoming
 
-The interface uses frosted-glass panels (translucent white with a soft blur) floating over a pastel backdrop, with an indigo accent and warm paper tones. On your first visit a **Welcome** screen offers the four ways to start: import your data, explore the sample, summarise a very big file, or open a saved report. Click the logo (top left) any time to bring it back. Reduced-motion settings are respected, browsers without blur support fall back to solid panels, and printing always produces a plain white page.
+The interface uses frosted-glass panels (translucent white with a soft blur) floating over a pastel backdrop, with an indigo accent and warm paper tones. On your first visit a **Welcome** screen offers the four ways to start: import your data, explore the sample, summarise a very big file, or open a saved report. Click the logo (top left) any time to bring it back. **Dark mode:** the moon/sun button in the top bar switches between the light and dark looks. Until you choose, it follows your device's setting; your choice is remembered on this device (it is not part of the report, so shared files look the same for everyone). Printing is always on plain white paper. Reduced-motion settings are respected, browsers without blur support fall back to solid panels, and printing always produces a plain white page.
 
 ## Formula language
 

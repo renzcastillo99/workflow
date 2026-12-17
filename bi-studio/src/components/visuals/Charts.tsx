@@ -37,8 +37,8 @@ interface Datum {
   [k: string]: string | number | null | Key;
 }
 
-const GRID = '#EDEBE9';
-const AXIS = { fontSize: 11, fill: '#605E5C' };
+const GRID = 'rgb(var(--line) / 0.2)';
+const AXIS = { fontSize: 11, fill: 'rgb(var(--mute))' };
 
 function cmp(a: string, b: string) {
   return a.localeCompare(b, undefined, { numeric: true });
@@ -87,7 +87,7 @@ function useTooltip(series: Series[], currency: string) {
 }
 
 const tooltipStyle = {
-  contentStyle: { fontSize: 12, borderRadius: 4, border: '1px solid #E1DFDD', boxShadow: '0 2px 8px rgba(0,0,0,.12)' },
+  contentStyle: { fontSize: 12, borderRadius: 10, border: '1px solid rgb(var(--line) / 0.25)', boxShadow: '0 4px 16px rgba(0,0,0,.14)', background: 'rgb(var(--surface))', color: 'rgb(var(--ink))' },
   labelStyle: { fontWeight: 600 },
 } as const;
 
@@ -124,7 +124,7 @@ export function CartesianChart({ visual, res, report, colors, activeKey, onPick 
   };
   const legend =
     series.length > 1 ? <Legend verticalAlign="top" height={26} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} /> : null;
-  const tooltip = <Tooltip {...tooltipStyle} formatter={tip} cursor={{ fill: 'rgba(0,0,0,.04)' }} />;
+  const tooltip = <Tooltip {...tooltipStyle} formatter={tip} cursor={{ fill: 'rgb(var(--ink) / 0.06)' }} />;
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -158,7 +158,7 @@ export function CartesianChart({ visual, res, report, colors, activeKey, onPick 
                 <Cell key={i} fill={color(si)} fillOpacity={dim(i) ? 0.3 : 1} />
               ))}
               {visual.options.labels && !stacked ? (
-                <LabelList dataKey={s.key} position={horizontal ? 'right' : 'top'} formatter={labelFmt} style={{ fontSize: 10, fill: '#323130' }} />
+                <LabelList dataKey={s.key} position={horizontal ? 'right' : 'top'} formatter={labelFmt} style={{ fontSize: 10, fill: 'rgb(var(--ink))' }} />
               ) : null}
             </Bar>
           ))}
@@ -182,7 +182,7 @@ export function CartesianChart({ visual, res, report, colors, activeKey, onPick 
               connectNulls
               isAnimationActive={false}
             >
-              {visual.options.labels ? <LabelList dataKey={s.key} position="top" formatter={labelFmt} style={{ fontSize: 10, fill: '#323130' }} /> : null}
+              {visual.options.labels ? <LabelList dataKey={s.key} position="top" formatter={labelFmt} style={{ fontSize: 10, fill: 'rgb(var(--ink))' }} /> : null}
             </Line>
           ))}
         </LineChart>
@@ -251,7 +251,7 @@ export function PieVisual({ visual, res, report, colors, activeKey, onPick }: Ch
           innerRadius={donut ? '55%' : 0}
           outerRadius="82%"
           paddingAngle={donut ? 1 : 0}
-          stroke="#fff"
+          stroke="rgb(var(--surface))"
           onClick={(_d: unknown, i: number) => onPick(rows[i]?.key ?? null)}
           cursor="pointer"
           isAnimationActive={false}
@@ -289,7 +289,7 @@ export function TreemapVisual({ res, report, colors, activeKey, onPick }: ChartP
     const dim = activeKey !== null && rows[index]?.key !== activeKey;
     return (
       <g onClick={() => onPick(rows[index].key ?? null)} style={{ cursor: 'pointer' }}>
-        <rect x={x} y={y} width={width} height={height} fill={colors[index % colors.length]} fillOpacity={dim ? 0.3 : 1} stroke="#fff" strokeWidth={2} rx={2} />
+        <rect x={x} y={y} width={width} height={height} fill={colors[index % colors.length]} fillOpacity={dim ? 0.3 : 1} stroke="rgb(var(--surface))" strokeWidth={2} rx={2} />
         {width > 54 && height > 30 ? (
           <>
             <text x={x + 8} y={y + 18} fill="#fff" fontSize={12} fontWeight={600}>
@@ -339,7 +339,7 @@ export function ScatterVisual({ visual, res, report, colors, activeKey, onPick }
     <ResponsiveContainer width="100%" height="100%">
       <ScatterChart margin={{ top: 14, right: 20, bottom: 18, left: 4 }}>
         <CartesianGrid stroke={GRID} />
-        <XAxis type="number" dataKey="x" name={defs[0].label} tick={AXIS} tickLine={false} tickFormatter={(v: number) => formatValue(v, defs[0].fmt, cur, true)} label={{ value: defs[0].label, position: 'insideBottom', offset: -8, fontSize: 11, fill: '#605E5C' }} />
+        <XAxis type="number" dataKey="x" name={defs[0].label} tick={AXIS} tickLine={false} tickFormatter={(v: number) => formatValue(v, defs[0].fmt, cur, true)} label={{ value: defs[0].label, position: 'insideBottom', offset: -8, fontSize: 11, fill: 'rgb(var(--mute))' }} />
         <YAxis type="number" dataKey="y" name={defs[1].label} width={52} tick={AXIS} tickLine={false} tickFormatter={(v: number) => formatValue(v, defs[1].fmt, cur, true)} />
         <ZAxis type="number" dataKey="z" range={dz ? [60, 700] : [90, 90]} name={defs[2]?.label ?? ''} />
         <Tooltip
@@ -349,7 +349,7 @@ export function ScatterVisual({ visual, res, report, colors, activeKey, onPick }
             const p = payload?.[0]?.payload as (typeof pts)[number] | undefined;
             if (!p) return null;
             return (
-              <div className="rounded border border-line bg-white px-2.5 py-1.5 text-xs shadow">
+              <div className="rounded border border-line bg-surface px-2.5 py-1.5 text-xs shadow">
                 <div className="font-semibold">{p.name}</div>
                 <div>{defs[0].label}: {formatValue(p.x, defs[0].fmt, cur)}</div>
                 <div>{defs[1].label}: {formatValue(p.y, defs[1].fmt, cur)}</div>
@@ -360,9 +360,9 @@ export function ScatterVisual({ visual, res, report, colors, activeKey, onPick }
         />
         <Scatter data={pts} onClick={(_d: unknown, i: number) => onPick(pts[i]?.key ?? null)} cursor="pointer" isAnimationActive={false}>
           {pts.map((p, i) => (
-            <Cell key={i} fill={visual.options.color ?? colors[i % colors.length]} fillOpacity={activeKey !== null && p.key !== activeKey ? 0.2 : 0.75} stroke="#fff" />
+            <Cell key={i} fill={visual.options.color ?? colors[i % colors.length]} fillOpacity={activeKey !== null && p.key !== activeKey ? 0.2 : 0.75} stroke="rgb(var(--surface))" />
           ))}
-          {visual.options.labels ? <LabelList dataKey="name" position="top" style={{ fontSize: 10, fill: '#323130' }} /> : null}
+          {visual.options.labels ? <LabelList dataKey="name" position="top" style={{ fontSize: 10, fill: 'rgb(var(--ink))' }} /> : null}
         </Scatter>
       </ScatterChart>
     </ResponsiveContainer>

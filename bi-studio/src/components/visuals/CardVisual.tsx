@@ -14,7 +14,7 @@ export function CardVisual({ res, report, visual }: { res: VisualResult; report:
     <div className="flex h-full w-full items-center justify-center overflow-hidden [container-type:size]">
       <div
         className="whitespace-nowrap font-semibold leading-none tracking-tight"
-        style={{ fontSize: `clamp(18px, min(34cqh, ${Math.max(6, 78 / Math.max(3, text.length))}cqw), 64px)`, color: visual.options.color ?? '#252423' }}
+        style={{ fontSize: `clamp(18px, min(34cqh, ${Math.max(6, 78 / Math.max(3, text.length))}cqw), 64px)`, color: visual.options.color ?? 'rgb(var(--ink))' }}
       >
         {text}
       </div>

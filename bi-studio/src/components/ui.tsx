@@ -16,7 +16,7 @@ export function Modal({ title, onClose, children, width = 560 }: { title: string
         style={{ maxWidth: width }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/60 bg-white/60 px-5 py-3.5 backdrop-blur-xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-hi/60 bg-surface/60 px-5 py-3.5 backdrop-blur-xl">
           <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
           <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-mute hover:bg-chrome hover:text-ink">
             <X size={16} />
@@ -29,10 +29,10 @@ export function Modal({ title, onClose, children, width = 560 }: { title: string
 }
 
 export const btn =
-  'inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-medium shadow-[0_1px_0_rgba(60,50,90,.04)] hover:border-accent-ring hover:bg-accent-soft disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-white';
+  'inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium shadow-[0_1px_0_rgba(60,50,90,.04)] hover:border-accent-ring hover:bg-accent-soft disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface';
 export const btnPrimary =
   'inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_2px_6px_rgba(91,91,214,.3)] hover:bg-accent-hover disabled:opacity-40 disabled:shadow-none';
-export const inputCls = 'w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs outline-none placeholder:text-mute/70 focus:border-accent focus:ring-2 focus:ring-accent-ring';
+export const inputCls = 'w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs outline-none placeholder:text-mute/70 focus:border-accent focus:ring-2 focus:ring-accent-ring';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (

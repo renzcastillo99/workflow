@@ -101,7 +101,7 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
   return (
     <Modal title={`Summarise a big file · ${file.name}`} onClose={close} width={860}>
       {reason ? (
-        <div role="note" className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <div role="note" className="mb-3 rounded border border-warn/40 bg-warn/10 px-3 py-2 text-xs text-warn">
           {reason}
         </div>
       ) : null}
@@ -141,7 +141,7 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
                         value={p.role}
                         disabled={running}
                         onChange={(e) => set(i, { role: e.target.value as Role })}
-                        className="rounded border border-line bg-white px-1.5 py-1 text-xs"
+                        className="rounded border border-line bg-surface px-1.5 py-1 text-xs"
                       >
                         {(['group', ...(p.type === 'number' ? ['sum'] : []), 'skip'] as Role[]).map((r) => (
                           <option key={r} value={r}>
@@ -152,7 +152,7 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
                     </td>
                     <td className="px-2 py-1">
                       {p.type === 'date' && p.role === 'group' ? (
-                        <select aria-label={`Date step for ${p.name}`} value={p.step ?? 'month'} disabled={running} onChange={(e) => set(i, { step: e.target.value as Grain })} className="rounded border border-line bg-white px-1.5 py-1 text-xs">
+                        <select aria-label={`Date step for ${p.name}`} value={p.step ?? 'month'} disabled={running} onChange={(e) => set(i, { step: e.target.value as Grain })} className="rounded border border-line bg-surface px-1.5 py-1 text-xs">
                           {STEPS.map((s) => (
                             <option key={s} value={s}>
                               {STEP_LABEL[s]}
@@ -172,7 +172,7 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
               About {estRows.toLocaleString()} records (estimated from the file size). The first {sampleN.toLocaleString()} already make {groups === null ? '–' : groups.toLocaleString()} different groups; the limit is {MAX_GROUPS.toLocaleString()}.
             </div>
             {crowded ? (
-              <div role="alert" className="rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-amber-900">
+              <div role="alert" className="rounded border border-warn/40 bg-warn/10 px-2 py-1.5 text-warn">
                 Almost every record is its own group, so this would not shrink the data much and may hit the limit. Leave out ID-like or free-text columns, or choose a coarser date step (Month or Year).
               </div>
             ) : null}
@@ -194,7 +194,7 @@ export function SummaryImportDialog({ confirmReplace }: { confirmReplace: () => 
       ) : null}
 
       {error ? (
-        <div role="alert" className="mt-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+        <div role="alert" className="mt-3 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
           {error}
         </div>
       ) : null}

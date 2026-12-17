@@ -207,11 +207,11 @@ export function ShareDialog() {
               </select>
             </label>
             {values === 'too many' ? (
-              <p className="mt-2 text-xs text-red-700">That column has more than {MAX_VALUES} different values. Pick a column with fewer (a region or a category works well).</p>
+              <p className="mt-2 text-xs text-danger">That column has more than {MAX_VALUES} different values. Pick a column with fewer (a region or a category works well).</p>
             ) : Array.isArray(values) ? (
               <div className="mt-2">
                 {values.length > 12 ? <input aria-label="Search values" className={`${inputCls} mb-1.5`} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
-                <div className="max-h-40 space-y-0.5 overflow-auto rounded border border-line bg-white p-1.5" role="group" aria-label="Values to keep">
+                <div className="max-h-40 space-y-0.5 overflow-auto rounded border border-line bg-surface p-1.5" role="group" aria-label="Values to keep">
                   {shown.map(([v, n]) => (
                     <label key={String(v)} className="flex cursor-pointer items-center gap-2 px-1 py-0.5 text-xs hover:bg-chrome">
                       <input type="checkbox" className="h-4 w-4 accent-ink" checked={rowValues.includes(v)} onChange={() => setRowValues((l) => toggle(l, v))} />
@@ -238,7 +238,7 @@ export function ShareDialog() {
           <input type="password" autoComplete="new-password" aria-label="Password (optional)" className={inputCls} placeholder="Password (optional)" value={pw} onChange={(e) => setPw(e.target.value)} />
           <input type="password" autoComplete="new-password" aria-label="Repeat the password" className={inputCls} placeholder="Repeat the password" value={pw2} onChange={(e) => setPw2(e.target.value)} disabled={!pw} />
         </div>
-        {pwProblem ? <p className="mt-1 text-xs text-red-700">{pwProblem}</p> : null}
+        {pwProblem ? <p className="mt-1 text-xs text-danger">{pwProblem}</p> : null}
         <p className="mt-1.5 text-[11px] text-mute">
           With a password the whole file is locked with AES-256 encryption, so even the report name and column names are hidden. There is no way to recover a lost password, so keep it somewhere safe and send it separately from the file.
         </p>
@@ -268,10 +268,10 @@ export function ShareDialog() {
             <li>{pw ? 'Locked with your password' : 'No password: anyone who gets the file can open it'}</li>
           </ul>
         ) : (
-          <p className="text-red-700">{plan.err}</p>
+          <p className="text-danger">{plan.err}</p>
         )}
         {p && !summary && !pw ? (
-          <p className="mt-1.5 flex items-start gap-1.5 text-amber-800">
+          <p className="mt-1.5 flex items-start gap-1.5 text-warn">
             <FileLock2 size={13} className="mt-0.5 shrink-0" />
             “View only” is a courtesy: someone technical can read every row that is in this file. To share without the rows, choose Summary only. To keep it private in transit, add a password.
           </p>

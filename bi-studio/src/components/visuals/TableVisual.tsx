@@ -41,7 +41,7 @@ export function TableVisual({ res, report, activeKey, onPick }: ChartProps) {
   return (
     <div className="h-full overflow-auto text-xs">
       <table className="w-full border-collapse">
-        <thead className="sticky top-0 z-10 bg-white">
+        <thead className="sticky top-0 z-10 bg-surface">
           <tr>
             {columns.map((c, i) => (
               <th
@@ -62,7 +62,7 @@ export function TableVisual({ res, report, activeKey, onPick }: ChartProps) {
             <tr
               key={ri}
               onClick={() => dims.length && r.key !== null && onPick(r.key)}
-              className={`${dims.length ? 'cursor-pointer' : ''} ${ri % 2 ? 'bg-chrome' : ''} hover:bg-[#EDF3FA] ${activeKey !== null && r.key !== activeKey ? 'opacity-40' : ''}`}
+              className={`${dims.length ? 'cursor-pointer' : ''} ${ri % 2 ? 'bg-chrome' : ''} hover:bg-accent-soft ${activeKey !== null && r.key !== activeKey ? 'opacity-40' : ''}`}
             >
               {r.cells.map((c, ci) => (
                 <td key={ci} className={`whitespace-nowrap px-2 py-1 ${columns[ci].numeric ? 'text-right tabular-nums' : ''}`}>
@@ -73,7 +73,7 @@ export function TableVisual({ res, report, activeKey, onPick }: ChartProps) {
           ))}
         </tbody>
         {res.totals && defs.length ? (
-          <tfoot className="sticky bottom-0 bg-white">
+          <tfoot className="sticky bottom-0 bg-surface">
             <tr className="font-semibold">
               {columns.map((c, ci) => (
                 <td key={ci} className={`whitespace-nowrap border-t border-ink/60 px-2 py-1.5 ${c.numeric ? 'text-right tabular-nums' : ''}`}>

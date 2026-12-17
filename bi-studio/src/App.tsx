@@ -138,12 +138,12 @@ export function App() {
       {summaryOpen ? <SummaryImportDialog confirmReplace={fileActions.confirmReplace} /> : null}
       {viewing ? null : <ChatPanel />}
       {toast ? (
-        <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-ink px-4 py-2.5 text-xs text-white shadow-lg">
+        <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-ink px-4 py-2.5 text-xs text-paper shadow-lg">
           {toast}
         </div>
       ) : null}
       {dragging ? (
-        <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center border-4 border-dashed border-accent bg-white/80 text-lg font-semibold text-accent">
+        <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center border-4 border-dashed border-accent bg-surface/80 text-lg font-semibold text-accent-fg">
           Drop a CSV, Excel, SQL or report file to open it
         </div>
       ) : null}

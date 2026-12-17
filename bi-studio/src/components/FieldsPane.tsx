@@ -56,7 +56,7 @@ export function FieldsPane() {
       <div className="flex-1 overflow-auto px-1.5 py-2">
         <button onClick={() => setOpen((o) => ({ ...o, table: !o.table }))} className="flex w-full items-center gap-1 px-1 py-1 text-xs font-semibold">
           {open.table ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          <Database size={13} className="text-accent" />
+          <Database size={13} className="text-accent-fg" />
           <span className="truncate">{ds.name}</span>
           <span className="ml-auto font-normal text-mute">{(ds.rollup ? ds.rollup.sourceRows : ds.rows.length).toLocaleString()}</span>
         </button>
@@ -99,7 +99,7 @@ export function FieldsPane() {
                     title="Delete measure"
                     aria-label={`Delete ${m.name}`}
                     onClick={() => confirm(`Delete measure "${m.name}"? Visuals using it will lose that field.`) && deleteMeasure(m.id)}
-                    className="text-mute hover:text-red-600"
+                    className="text-mute hover:text-danger"
                   >
                     <Trash2 size={12} />
                   </button>

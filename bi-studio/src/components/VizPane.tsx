@@ -137,7 +137,7 @@ function Well({ visual, def }: { visual: Visual; def: WellDef }) {
                     aria-label="Date grouping"
                     value={d.grain ?? 'day'}
                     onChange={(e) => patch(i, { grain: e.target.value as Grain })}
-                    className="rounded border border-line bg-white px-1 py-0.5 text-[11px]"
+                    className="rounded border border-line bg-surface px-1 py-0.5 text-[11px]"
                   >
                     <option value="year">Year</option>
                     <option value="quarter">Quarter</option>
@@ -162,7 +162,7 @@ function Well({ visual, def }: { visual: Visual; def: WellDef }) {
                   aria-label="Aggregation"
                   value={v.fn ?? 'sum'}
                   onChange={(e) => patch(i, { fn: e.target.value as AggFn })}
-                  className="rounded border border-line bg-white px-1 py-0.5 text-[11px]"
+                  className="rounded border border-line bg-surface px-1 py-0.5 text-[11px]"
                 >
                   {aggChoices(ds.columns.find((c) => c.name === v.field)).map((a) => (
                     <option key={a} value={a}>
@@ -175,7 +175,7 @@ function Well({ visual, def }: { visual: Visual; def: WellDef }) {
                 aria-label="Number format"
                 value={v.format ?? 'auto'}
                 onChange={(e) => patch(i, { format: e.target.value as FormatKind })}
-                className="rounded border border-line bg-white px-1 py-0.5 text-[11px]"
+                className="rounded border border-line bg-surface px-1 py-0.5 text-[11px]"
               >
                 <option value="auto">{v.measure ? 'Format: measure default' : 'Format: auto'}</option>
                 <option value="number">Number</option>

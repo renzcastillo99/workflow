@@ -26,7 +26,7 @@ export const VisualBody = memo(function VisualBody(p: BodyProps) {
     return (
       <div
         className="h-full overflow-auto whitespace-pre-wrap px-1"
-        style={{ fontSize: o.fontSize ?? 16, fontWeight: o.bold ? 700 : 400, color: o.color ?? '#252423', lineHeight: 1.2 }}
+        style={{ fontSize: o.fontSize ?? 16, fontWeight: o.bold ? 700 : 400, color: o.color ?? 'rgb(var(--ink))', lineHeight: 1.2 }}
       >
         {o.text || (p.editing ? 'Type your text in the Format pane →' : '')}
       </div>
@@ -36,7 +36,7 @@ export const VisualBody = memo(function VisualBody(p: BodyProps) {
   if (!res) return null;
   if (res.out.error) {
     return (
-      <div className="flex h-full items-start gap-2 p-3 text-xs text-red-700">
+      <div className="flex h-full items-start gap-2 p-3 text-xs text-danger">
         <AlertTriangle size={14} className="mt-0.5 shrink-0" />
         <span>{res.out.error}</span>
       </div>

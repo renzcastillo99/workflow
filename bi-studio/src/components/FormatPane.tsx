@@ -170,7 +170,7 @@ function VisualFormat({ visual }: { visual: Visual }) {
                 key={c}
                 aria-label={`Colour ${c}`}
                 onClick={() => opt('color', c)}
-                className={`h-6 w-6 rounded border-2 ${visual.options.color === c ? 'border-ink' : 'border-white ring-1 ring-line'}`}
+                className={`h-6 w-6 rounded border-2 ${visual.options.color === c ? 'border-ink' : 'border-hi ring-1 ring-line'}`}
                 style={{ background: c }}
               />
             ))}
@@ -184,7 +184,7 @@ function VisualFormat({ visual }: { visual: Visual }) {
           <button onClick={() => duplicateVisual(visual.id)} className={btn}>
             <Copy size={13} /> Duplicate
           </button>
-          <button onClick={() => removeVisual(visual.id)} className={`${btn} text-red-700`}>
+          <button onClick={() => removeVisual(visual.id)} className={`${btn} text-danger`}>
             <Trash2 size={13} /> Delete
           </button>
         </div>
