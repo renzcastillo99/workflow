@@ -10,6 +10,9 @@ import { DataView } from './components/DataView';
 import { FormulaDialog } from './components/FormulaDialog';
 import { AutoDashboard } from './components/AutoDashboard';
 import { ChatPanel } from './components/ChatPanel';
+import { HistoryDialog } from './components/HistoryDialog';
+import { SqlDialog } from './components/SqlDialog';
+import { useSql } from './sqlStore';
 
 const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'range', 'file', 'submit']);
 /** True when keystrokes belong to a text control (so Delete / Ctrl+Z must not act on the report). */
@@ -27,6 +30,8 @@ export function App() {
   const toast = useStore((s) => s.toast);
   const dialog = useStore((s) => s.dialog);
   const wizard = useStore((s) => s.wizard);
+  const history = useStore((s) => s.history);
+  const sqlOpen = useSql((s) => s.session !== null);
   const fileActions = useFileActions();
   const [dragging, setDragging] = useState(false);
 
@@ -113,6 +118,8 @@ export function App() {
       </div>
       {dialog ? <FormulaDialog key={JSON.stringify(dialog)} /> : null}
       {wizard ? <AutoDashboard /> : null}
+      {history ? <HistoryDialog /> : null}
+      {sqlOpen ? <SqlDialog confirmReplace={fileActions.confirmReplace} /> : null}
       <ChatPanel />
       {toast ? (
         <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-pbi-ink px-4 py-2.5 text-xs text-white shadow-lg">
@@ -121,7 +128,7 @@ export function App() {
       ) : null}
       {dragging ? (
         <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center border-4 border-dashed border-pbi-accent bg-white/80 text-lg font-semibold text-pbi-accent">
-          Drop a CSV, Excel or report file to open it
+          Drop a CSV, Excel, SQL or report file to open it
         </div>
       ) : null}
     </div>

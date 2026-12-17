@@ -18,6 +18,7 @@ import { coerce } from './engine/infer';
 import { autoPlace, changeType, dropOnWell, removeRef, type FieldRef } from './engine/wells';
 import { check, computeColumn } from './engine/expr';
 import type { Design } from './engine/autodash';
+import { hasContent, saveVersion } from './engine/versions';
 import {
   loadDatasetLocal,
   loadReportLocal,
@@ -47,12 +48,17 @@ interface State {
   printing: boolean;
   /** The Auto-dashboard ("AI analyst") dialog. */
   wizard: boolean;
+  /** The version-history dialog. */
+  history: boolean;
 
   // plumbing
   init: () => Promise<void>;
   notify: (msg: string) => void;
-  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard'>>) => void;
-  loadAll: (ds: Dataset, report: Report) => void;
+  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard' | 'history'>>) => void;
+  /** Replace everything. The report being replaced is saved to version history first (`why` names that version; false skips it). */
+  loadAll: (ds: Dataset, report: Report, why?: string | false) => void;
+  /** Swap in a report built on the data already loaded. Undoable. */
+  restoreReport: (report: Report) => void;
   newFromDataset: (ds: Dataset) => void;
   loadSample: () => void;
   loadFile: (f: ReportFile) => void;
@@ -99,6 +105,9 @@ interface State {
   deleteColumn: (name: string) => void;
   setColumnType: (name: string, type: ColType) => void;
 }
+
+/** From this many rows, tell the person that big data is slower. */
+const BIG_ROWS = 100_000;
 
 const nextY = (p: Page) => p.visuals.reduce((m, v) => Math.max(m, v.y + v.h), 0);
 
@@ -156,6 +165,7 @@ export const useStore = create<State>((set, get) => {
     ready: false,
     printing: false,
     wizard: false,
+    history: false,
 
     init: async () => {
       const [ds, rep] = [await loadDatasetLocal(), loadReportLocal()];
@@ -168,22 +178,36 @@ export const useStore = create<State>((set, get) => {
       setTimeout(() => get().toast === toast && set({ toast: null }), 3500);
     },
     setUi: (p) => set(p),
-    loadAll: (ds, report) =>
-      set({ ds, report, past: [], future: [], pageId: report.pages[0].id, selectedId: null, cross: null }),
+    loadAll: (ds, report, why) => {
+      const cur = get();
+      // never lose work to an import / open / restore: keep the report being replaced in version history
+      if (cur.ready && why !== false && hasContent(cur.report)) {
+        void saveVersion({ report: cur.report, ds: cur.ds, name: why ?? 'Before replacing the report', kind: 'auto' });
+      }
+      set({ ds, report, past: [], future: [], pageId: report.pages[0].id, selectedId: null, cross: null });
+    },
+    restoreReport: (report) => {
+      commit(() => report);
+      set((s) => ({ pageId: report.pages.some((p) => p.id === s.pageId) ? s.pageId : report.pages[0].id, selectedId: null, cross: null }));
+    },
     newFromDataset: (ds) => {
       const r = emptyReport();
       r.name = ds.name;
-      get().loadAll(ds, r);
+      get().loadAll(ds, r, `Before importing “${ds.name}”`);
       set({ view: 'report', wizard: true });
+      if (ds.rows.length >= BIG_ROWS) {
+        get().notify(`${ds.rows.length.toLocaleString()} rows loaded. Charts may take a second or two to refresh. For very large data, summarise it first (From SQL: GROUP BY) and the dashboard stays fast.`);
+      }
     },
     loadSample: () => {
       const r = buildSampleReport();
-      get().loadAll(buildSampleDataset(), r);
+      get().loadAll(buildSampleDataset(), r, 'Before loading the sample data');
     },
-    loadFile: (f) => get().loadAll(f.dataset, f.report),
+    loadFile: (f) => get().loadAll(f.dataset, f.report, `Before opening “${f.report.name}”`),
     applyDesign: (d, currency, mode) => {
       const cur = get().report;
       const replace = mode === 'replace';
+      if (replace && hasContent(cur)) void saveVersion({ report: cur, ds: get().ds, name: 'Before applying an auto-dashboard', kind: 'auto' });
       const kept = replace ? [] : cur.measures;
       // reuse a measure the report already has (same id, or same name) instead of duplicating it
       const remap = new Map<string, string>();
@@ -457,20 +481,28 @@ function inferCalcType(vals: unknown[]): ColType {
   return 'text';
 }
 
-/** Persist report + dataset to the browser (debounced). */
+/** Persist report + dataset to the browser (debounced; flushed at once when the tab is hidden or closed). */
 export function startPersistence(): void {
   let t: ReturnType<typeof setTimeout> | undefined;
   let lastDs = useStore.getState().ds;
+  const flush = () => {
+    clearTimeout(t);
+    t = undefined;
+    const s = useStore.getState();
+    if (!s.ready) return;
+    saveReportLocal(s.report);
+    if (s.ds !== lastDs) {
+      lastDs = s.ds;
+      void saveDatasetLocal(s.ds);
+    }
+  };
   useStore.subscribe((s) => {
     if (!s.ready) return;
     clearTimeout(t);
-    t = setTimeout(() => {
-      saveReportLocal(s.report);
-      if (s.ds !== lastDs) {
-        lastDs = s.ds;
-        void saveDatasetLocal(s.ds);
-      }
-    }, 400);
+    t = setTimeout(flush, 400);
   });
+  // an edit made less than 400 ms before the tab closes must not be lost
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
   void saveDatasetLocal(lastDs);
 }

@@ -19,10 +19,16 @@ export function loadReportLocal(): Report | null {
   }
 }
 
-function openDb(): Promise<IDBDatabase> {
+export function openDb(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      // version history: one record per saved version, datasets stored once and shared between versions
+      if (!db.objectStoreNames.contains('versions')) db.createObjectStore('versions', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('datasets')) db.createObjectStore('datasets');
+    };
     req.onsuccess = () => res(req.result);
     req.onerror = () => rej(req.error);
   });

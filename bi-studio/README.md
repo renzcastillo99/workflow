@@ -83,6 +83,51 @@ Limits, on purpose:
 - It understands common analyst questions, not free-form reasoning. No row-level lookups ("what did customer 12 buy on Tuesday?"), no weekly grouping, no forecasting.
 - "Why" answers describe *where* a change happened; they cannot know *causes* outside the data.
 
+## Version history
+
+**History** (top bar) keeps saved copies of the report together with the data it was built on, in this browser.
+
+- **Save version** names the current report ("Sent to the board"). Named versions are never deleted automatically.
+- BI Studio also saves a version by itself every few minutes of editing, when you leave the tab, and **just before anything replaces your report** (importing a file, opening a report, loading the sample, applying an auto-dashboard). It keeps the latest 30 automatic ones.
+- **Restore** goes back to a version. It first saves what you have now, so a restore can always be reversed from the same list. If the data is unchanged, Ctrl+Z also undoes it.
+- Each row shows what a restore would change ("+2 visuals · −1 page") or that it is identical to the current report.
+- Data is stored once and shared between versions, so 50 versions of one report cost one copy of the data.
+
+Versions live in the browser's own storage: clearing site data removes them. For a copy you can keep or send, use **Save** (downloads the report and data as a file).
+
+## SQL sources (no server needed)
+
+**Import data** also accepts:
+
+| File | What happens |
+|---|---|
+| SQLite database (`.db`, `.sqlite`, `.sqlite3`) | opened in the browser (SQLite compiled to WebAssembly) |
+| SQL dump (`.sql`) from **MySQL / MariaDB**, **PostgreSQL** or SQLite | the tables and rows are loaded into an in-memory SQLite; keys, indexes, grants, `SET`... are ignored |
+
+Then a **From SQL** window lists the tables, suggests joins (`orders.customer_id` → `customers.id`), and lets you write a `SELECT` (joins, filters, `GROUP BY`) whose result becomes the dataset. Only `SELECT` is allowed, one statement at a time. Nothing is uploaded.
+
+Things to know:
+
+- **Live connections are not possible.** A web page cannot open a connection to PostgreSQL, MySQL or SQL Server. Export a dump or CSV from your database tool (DBeaver, pgAdmin, SSMS, `mysqldump`, `pg_dump`) and import that.
+- SQL Server scripts (T-SQL) are not supported; export the tables as CSV instead.
+- A dump statement the reader cannot understand is skipped and reported at the top of the window; the rest still loads.
+- Files over 400 MB are refused. For anything large, summarise in the query (`GROUP BY`) so the dashboard receives hundreds of rows, not millions.
+
+## How big can the data be?
+
+Everything is computed in the browser, so speed depends on the row count and the computer. Measured in Chromium on a 250,000-row file (13 MB CSV; dates, text and numbers):
+
+| Step | Time |
+|---|---|
+| Import and analyse | about 3 s |
+| Draw a 12-visual dashboard | about 2.5 s |
+| Click a bar (re-filters every visual) | about 1 s |
+| Browser memory | about 200 MB |
+
+The import limit is 250,000 rows. Run on the calculation engine alone (Node), a dashboard of 12 visuals refreshed in 0.3 s at 50,000 rows, 1.2 s at 250,000, 7 s at 1 million and 13 s at 2 million, with 1.5 GB of memory at 1 million. That is why the limit is where it is. The Auto-dashboard previews use a 20,000-row sample on big files (and say so); the dashboard you pick uses every row.
+
+For data bigger than that, summarise it first with a `GROUP BY` query in the From SQL window. A column-oriented engine would make big tables several times faster; it is not built yet.
+
 ## Formula language
 
 A subset of DAX. `[Name]` is a column or a measure.
@@ -107,12 +152,12 @@ The editor shows a live result (or a plain-English error) as you type, and refus
 ## Limitations (deliberate for v1)
 
 * **One table per report.** No relationships between tables, and no Power Query-style transforms beyond rename / retype /
-  delete / calculated column. Join your sources before importing.
+  delete / calculated column. Join tables with a SQL query when importing a database file or dump (see above), or join before importing.
 * **DAX subset.** No time intelligence (`TOTALYTD`, `SAMEPERIODLASTYEAR`), no `FILTER`/`VALUES`/`RANKX`, no variables.
   `CALCULATE` *narrows* the current rows (conditions are ANDed with existing filters) rather than overriding them, and
   `ALL()` clears only the visual's grouping — it keeps slicers and filters (like `ALLSELECTED`).
-* **Local only.** Data lives in your browser (limit 250,000 rows per file). No refresh from databases or APIs, no
-  publishing/sharing service, no sign-in or row-level security. Share by sending the `.bistudio.json` file.
+* **Local only.** Data lives in your browser (limit 250,000 rows per file). No live connection to databases or APIs, no
+  scheduled refresh, no publishing/sharing service, no sign-in or row-level security. Share by sending the `.bistudio.json` file.
 * **Fewer visuals than Power BI:** no matrix, map, gauge, waterfall, combo (bar + line) chart or custom visuals.
   Filters exist at page and report level, not per visual.
 * `.xls` (old Excel) is not supported — save as `.xlsx` or `.csv`.

@@ -58,6 +58,15 @@ const DesignPreview = memo(function DesignPreview({ design, ds, base, currency }
   );
 });
 
+const PREVIEW_ROWS = 20_000;
+/** Thumbnails of a big file are drawn from an evenly spaced sample, so three whole dashboards do not have to be computed before the dialog appears. */
+function previewData(ds: Dataset): Dataset {
+  if (ds.rows.length <= PREVIEW_ROWS * 2) return ds;
+  const step = ds.rows.length / PREVIEW_ROWS;
+  const rows = Array.from({ length: PREVIEW_ROWS }, (_, i) => ds.rows[Math.floor(i * step)]);
+  return { ...ds, rows };
+}
+
 export function AutoDashboard() {
   const ds = useStore((s) => s.ds);
   const report = useStore((s) => s.report);
@@ -69,6 +78,8 @@ export function AutoDashboard() {
   const deferred = useDeferredValue(cfg);
   const a = useMemo(() => analyze(ds, deferred), [ds, deferred]);
   const stale = deferred !== cfg;
+  const previewDs = useMemo(() => previewData(ds), [ds]);
+  const sampled = previewDs !== ds;
 
   const close = () => setUi({ wizard: false });
   const p = a.profile;
@@ -216,11 +227,17 @@ export function AutoDashboard() {
         </div>
       ) : null}
 
+      {sampled ? (
+        <p className="mt-3 text-xs text-pbi-mute" role="note">
+          Your data has {ds.rows.length.toLocaleString()} rows. These previews use an evenly spaced sample of {previewDs.rows.length.toLocaleString()} so they appear quickly, so totals in the thumbnails
+          are smaller than your real ones. The design you pick is built on every row.
+        </p>
+      ) : null}
       <div className={`mt-3 grid gap-3 lg:grid-cols-3 ${stale ? 'opacity-60' : ''}`}>
         {a.designs.map((d, i) => (
           <article key={d.id} className="flex flex-col overflow-hidden rounded border border-pbi-line bg-white shadow-sm" aria-label={`${d.name} design`}>
             <div className="border-b border-pbi-line">
-              <DesignPreview design={d} ds={ds} base={report} currency={deferred.currency} />
+              <DesignPreview design={d} ds={previewDs} base={report} currency={deferred.currency} />
             </div>
             <div className="flex flex-1 flex-col gap-1 p-3">
               <div className="flex items-center gap-2">

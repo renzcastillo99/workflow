@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
-import { BarChart3, Database, Eye, FolderOpen, FileUp, MessageCircleQuestion, Pencil, Printer, Redo2, Save, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
+import { BarChart3, Database, Eye, FolderOpen, FileUp, History, MessageCircleQuestion, Pencil, Printer, Redo2, Save, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store';
 import { useAsk } from '../askStore';
 import { importFile } from '../engine/importers';
+import { SQL_EXT, openSqlFile } from '../engine/sql';
+import { useSql } from '../sqlStore';
 import { downloadText, parseReportFile, type ReportFile } from '../engine/storage';
 import { VISUAL_NAMES } from '../engine/wells';
 import { VISUAL_ICONS } from './icons';
@@ -22,6 +24,10 @@ export function useFileActions() {
   const importData = async (file: File) => {
     setBusy(true);
     try {
+      if (SQL_EXT.test(file.name)) {
+        useSql.getState().open(await openSqlFile(file)); // the dialog takes it from here
+        return;
+      }
       const ds = await importFile(file); // validate first, so we never ask to replace the report for a bad file
       if (!confirmReplace()) return;
       newFromDataset(ds);
@@ -49,7 +55,7 @@ export function useFileActions() {
     notify('Report saved to your downloads folder (data included).');
   };
   const sample = () => confirmReplace() && loadSample();
-  return { busy, importData, openReport, handle, save, sample };
+  return { busy, importData, openReport, handle, save, sample, confirmReplace };
 }
 
 export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFileActions> }) {
@@ -81,7 +87,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
           className="w-52 rounded border border-transparent px-2 py-1 text-xs hover:border-pbi-line focus:border-pbi-accent focus:outline-none"
         />
         <div className="mx-1 h-5 w-px bg-pbi-line" />
-        <button className={tb} disabled={busy} onClick={() => importRef.current?.click()} title="Import CSV, Excel (.xlsx) or JSON data">
+        <button className={tb} disabled={busy} onClick={() => importRef.current?.click()} title="Import CSV, Excel (.xlsx), JSON, or a SQL database (.db / .sqlite / .sql dump)">
           <FileUp size={14} /> {busy ? 'Reading…' : 'Import data'}
         </button>
         <button className={tb} onClick={sample} title="Load the built-in Philippine retail sample">
@@ -98,6 +104,9 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         </button>
         <button className={tb} onClick={save} title="Download report and data as a file">
           <Save size={14} /> Save
+        </button>
+        <button className={tb} onClick={() => setUi({ history: true })} title="Save a named version, or go back to an earlier one">
+          <History size={14} /> History
         </button>
         <button className={tb} disabled={view !== 'report'} onClick={() => window.print()} title="Print or save the current page as PDF">
           <Printer size={14} /> Print
@@ -119,7 +128,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
             {readMode ? <Pencil size={14} /> : <Eye size={14} />} {readMode ? 'Back to editing' : 'Reading view'}
           </button>
         ) : null}
-        <input ref={importRef} type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) (/\.bistudio\.json$/i.test(f.name) ? openReport(f) : importData(f)); }} />
+        <input ref={importRef} type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.json,.db,.sqlite,.sqlite3,.db3,.sql" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) (/\.bistudio\.json$/i.test(f.name) ? openReport(f) : importData(f)); }} />
         <input ref={openRef} type="file" hidden accept=".json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openReport(f); }} />
       </div>
       {view === 'report' && !readMode ? (
