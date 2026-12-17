@@ -19,6 +19,8 @@ import { autoPlace, changeType, dropOnWell, removeRef, type FieldRef } from './e
 import { check, computeColumn } from './engine/expr';
 import type { Design } from './engine/autodash';
 import { hasContent, saveVersion } from './engine/versions';
+import type { SharePayload } from './engine/share';
+import type { VisualResult } from './engine/visualQuery';
 import {
   loadDatasetLocal,
   loadReportLocal,
@@ -29,6 +31,19 @@ import {
 
 export type Dialog = null | { kind: 'measure'; id?: string } | { kind: 'column'; name?: string };
 export type RightTab = 'build' | 'format' | 'filters';
+
+/** Set while someone else's share file is open: everything is read-only and nothing is saved over the person's own work. */
+export interface Viewing {
+  label: string;
+  mode: SharePayload['mode'];
+  notes: string[];
+  truncated: string[];
+  allowCopy: boolean;
+  /** `summary` files: the finished result of each chart. */
+  snapshot?: Record<string, VisualResult>;
+  /** What the person had open before, put back when they leave. */
+  stash: Pick<State, 'ds' | 'report' | 'past' | 'future' | 'pageId' | 'view' | 'readMode'>;
+}
 
 interface State {
   ds: Dataset;
@@ -50,11 +65,21 @@ interface State {
   wizard: boolean;
   /** The version-history dialog. */
   history: boolean;
+  /** The Share dialog. */
+  share: boolean;
+  /** Text of a password-protected share file waiting for its password. */
+  unlock: string | null;
+  viewing: Viewing | null;
 
   // plumbing
   init: () => Promise<void>;
   notify: (msg: string) => void;
-  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard' | 'history'>>) => void;
+  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard' | 'history' | 'share' | 'unlock'>>) => void;
+  /** Open a share file read-only. The person's own report is kept aside and returns on exit. */
+  openShared: (p: SharePayload) => void;
+  exitViewer: () => void;
+  /** Turn the shared report into the person's own, editable report (only when the sender allowed it). */
+  makeCopy: () => void;
   /** Replace everything. The report being replaced is saved to version history first (`why` names that version; false skips it). */
   loadAll: (ds: Dataset, report: Report, why?: string | false) => void;
   /** Swap in a report built on the data already loaded. Undoable. */
@@ -142,6 +167,7 @@ export const useStore = create<State>((set, get) => {
   const cols = () => new Map(get().ds.columns.map((c) => [c.name, c]));
   const commit = (fn: (r: Report) => Report) =>
     set((s) => {
+      if (s.viewing) return {}; // a shared report is read-only
       const report = fn(s.report);
       if (report === s.report) return {};
       return { report, past: [...s.past.slice(-59), s.report], future: [] };
@@ -166,6 +192,9 @@ export const useStore = create<State>((set, get) => {
     printing: false,
     wizard: false,
     history: false,
+    share: false,
+    unlock: null,
+    viewing: null,
 
     init: async () => {
       const [ds, rep] = [await loadDatasetLocal(), loadReportLocal()];
@@ -177,7 +206,45 @@ export const useStore = create<State>((set, get) => {
       set({ toast });
       setTimeout(() => get().toast === toast && set({ toast: null }), 3500);
     },
-    setUi: (p) => set(p),
+    setUi: (p) => {
+      // a shared file is for looking at: no editing mode, no data tab
+      if (get().viewing && (p.readMode === false || p.view === 'data')) return;
+      set(p);
+    },
+    openShared: (p) => {
+      flushPersistence(); // the person's own work reaches the disk before we show anything else
+      const cur = get();
+      const stash = cur.viewing ? cur.viewing.stash : { ds: cur.ds, report: cur.report, past: cur.past, future: cur.future, pageId: cur.pageId, view: cur.view, readMode: cur.readMode };
+      if (!cur.viewing && hasContent(cur.report)) void saveVersion({ report: cur.report, ds: cur.ds, name: `Before opening “${p.label}”`, kind: 'auto' });
+      set({
+        ds: p.dataset,
+        report: p.report,
+        past: [],
+        future: [],
+        pageId: p.report.pages[0].id,
+        selectedId: null,
+        cross: null,
+        view: 'report',
+        readMode: true,
+        dialog: null,
+        wizard: false,
+        history: false,
+        share: false,
+        unlock: null,
+        viewing: { label: p.label, mode: p.mode, notes: p.notes, truncated: p.truncated ?? [], allowCopy: p.allowCopy, snapshot: p.snapshot, stash },
+      });
+    },
+    exitViewer: () => {
+      const v = get().viewing;
+      if (!v) return;
+      set({ ...v.stash, viewing: null, selectedId: null, cross: null });
+    },
+    makeCopy: () => {
+      const v = get().viewing;
+      if (!v?.allowCopy) return;
+      set((s) => ({ viewing: null, readMode: false, report: { ...s.report, id: uid('r'), name: `${s.report.name} (copy)` } }));
+      get().notify('This is now your own copy: you can edit it, and it is saved in this browser. What you had before is in History.');
+    },
     loadAll: (ds, report, why) => {
       const cur = get();
       // never lose work to an import / open / restore: keep the report being replaced in version history
@@ -482,6 +549,12 @@ function inferCalcType(vals: unknown[]): ColType {
 }
 
 /** Persist report + dataset to the browser (debounced; flushed at once when the tab is hidden or closed). */
+let flushNow: () => void = () => undefined;
+/** Write the report to the browser right now (used before a shared file takes over the screen). */
+export function flushPersistence(): void {
+  flushNow();
+}
+
 export function startPersistence(): void {
   let t: ReturnType<typeof setTimeout> | undefined;
   let lastDs = useStore.getState().ds;
@@ -489,13 +562,14 @@ export function startPersistence(): void {
     clearTimeout(t);
     t = undefined;
     const s = useStore.getState();
-    if (!s.ready) return;
+    if (!s.ready || s.viewing) return; // someone else's report is never saved over yours
     saveReportLocal(s.report);
     if (s.ds !== lastDs) {
       lastDs = s.ds;
       void saveDatasetLocal(s.ds);
     }
   };
+  flushNow = flush;
   useStore.subscribe((s) => {
     if (!s.ready) return;
     clearTimeout(t);

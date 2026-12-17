@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { BarChart3, Database, Eye, FolderOpen, FileUp, History, MessageCircleQuestion, Pencil, Printer, Redo2, Save, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
+import { BarChart3, Copy, Database, Eye, FolderOpen, FileUp, History, LogOut, MessageCircleQuestion, Pencil, Printer, Redo2, Save, Share2, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store';
 import { useAsk } from '../askStore';
 import { importFile } from '../engine/importers';
 import { SQL_EXT, openSqlFile } from '../engine/sql';
 import { useSql } from '../sqlStore';
 import { downloadText, parseReportFile, type ReportFile } from '../engine/storage';
+import { ShareError, ShareLockedError, decodeShare, isLockedShare, isShareText } from '../engine/share';
 import { VISUAL_NAMES } from '../engine/wells';
 import { VISUAL_ICONS } from './icons';
 import type { VisualType } from '../types';
@@ -37,9 +38,26 @@ export function useFileActions() {
       setBusy(false);
     }
   };
+  const openText = async (text: string, password?: string) => {
+    try {
+      useStore.getState().openShared(await decodeShare(text, password));
+      return true;
+    } catch (e) {
+      if (e instanceof ShareLockedError && password) throw e; // the password box shows this one
+      notify(e instanceof ShareError ? e.message : 'Could not open that file.');
+      return false;
+    }
+  };
   const openReport = async (file: File) => {
     try {
-      const f: ReportFile = parseReportFile(await file.text());
+      const text = await file.text();
+      if (isShareText(text)) {
+        if (isLockedShare(text)) useStore.getState().setUi({ unlock: text });
+        else await openText(text);
+        return;
+      }
+      if (useStore.getState().viewing) return notify('Leave the shared report first (Exit in the top bar), then open this file.');
+      const f: ReportFile = parseReportFile(text);
       if (!confirmReplace()) return;
       loadFile(f);
       notify(`Opened "${f.report.name}".`);
@@ -47,7 +65,11 @@ export function useFileActions() {
       notify(e instanceof Error ? e.message : 'Could not open that file.');
     }
   };
-  const handle = (file: File) => (/\.bistudio\.json$/i.test(file.name) ? openReport(file) : importData(file));
+  const handle = (file: File) => {
+    if (/\.bi(studio|share)\.json$/i.test(file.name)) return openReport(file);
+    if (useStore.getState().viewing) return notify('Leave the shared report first (Exit in the top bar), then import data.');
+    return importData(file);
+  };
   const save = () => {
     const { report, ds } = useStore.getState();
     const file: ReportFile = { app: 'bi-studio', version: 1, report, dataset: ds };
@@ -55,7 +77,7 @@ export function useFileActions() {
     notify('Report saved to your downloads folder (data included).');
   };
   const sample = () => confirmReplace() && loadSample();
-  return { busy, importData, openReport, handle, save, sample, confirmReplace };
+  return { busy, importData, openReport, handle, save, sample, confirmReplace, openText };
 }
 
 export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFileActions> }) {
@@ -67,9 +89,37 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
   const { renameReport, undo, redo, setUi, addVisual } = useStore.getState();
   const importRef = useRef<HTMLInputElement>(null);
   const openRef = useRef<HTMLInputElement>(null);
-  const { busy, importData, openReport, save, sample } = fileActions;
+  const { busy, openReport, save, sample, handle } = fileActions;
+  const viewing = useStore((s) => s.viewing);
 
   const tb = 'inline-flex items-center gap-1.5 rounded px-2 py-1.5 text-xs hover:bg-pbi-chrome disabled:opacity-35 disabled:hover:bg-transparent';
+
+  if (viewing) {
+    // a shared report: look, filter, print. Nothing else.
+    return (
+      <header className="shrink-0 border-b border-pbi-line bg-white print:hidden">
+        <div className="flex items-center gap-2 px-3 py-1.5">
+          <span className="flex h-7 w-7 items-center justify-center rounded bg-pbi-yellow">
+            <BarChart3 size={17} />
+          </span>
+          <span className="text-sm font-semibold">{name}</span>
+          <span className="rounded bg-pbi-chrome px-2 py-0.5 text-[11px] text-pbi-mute">View only</span>
+          <div className="flex-1" />
+          <button className={tb} onClick={() => window.print()} title="Print or save the current page as PDF">
+            <Printer size={14} /> Print
+          </button>
+          {viewing.allowCopy ? (
+            <button className={tb} onClick={() => useStore.getState().makeCopy()} title="Turn this into your own report that you can edit">
+              <Copy size={14} /> Make my own copy
+            </button>
+          ) : null}
+          <button className={`${tb} border border-pbi-line`} onClick={() => useStore.getState().exitViewer()} title="Close this shared report and go back to your own">
+            <LogOut size={14} /> Exit
+          </button>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="shrink-0 border-b border-pbi-line bg-white print:hidden">
@@ -99,7 +149,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         <button className={`${tb} font-medium`} onClick={() => useAsk.getState().setOpen(!useAsk.getState().open)} title="Ask questions about your data in plain English — free, works offline">
           <MessageCircleQuestion size={14} /> Ask
         </button>
-        <button className={tb} onClick={() => openRef.current?.click()} title="Open a saved .bistudio.json report">
+        <button className={tb} onClick={() => openRef.current?.click()} title="Open a saved .bistudio.json report, or a .bishare.json file someone sent you">
           <FolderOpen size={14} /> Open
         </button>
         <button className={tb} onClick={save} title="Download report and data as a file">
@@ -107,6 +157,9 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         </button>
         <button className={tb} onClick={() => setUi({ history: true })} title="Save a named version, or go back to an earlier one">
           <History size={14} /> History
+        </button>
+        <button className={tb} onClick={() => setUi({ share: true })} title="Make a file for someone else: chosen pages, chosen rows or just the results, optionally password-locked">
+          <Share2 size={14} /> Share
         </button>
         <button className={tb} disabled={view !== 'report'} onClick={() => window.print()} title="Print or save the current page as PDF">
           <Printer size={14} /> Print
@@ -128,8 +181,8 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
             {readMode ? <Pencil size={14} /> : <Eye size={14} />} {readMode ? 'Back to editing' : 'Reading view'}
           </button>
         ) : null}
-        <input ref={importRef} type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.json,.db,.sqlite,.sqlite3,.db3,.sql" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) (/\.bistudio\.json$/i.test(f.name) ? openReport(f) : importData(f)); }} />
-        <input ref={openRef} type="file" hidden accept=".json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openReport(f); }} />
+        <input ref={importRef} type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.json,.db,.sqlite,.sqlite3,.db3,.sql" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handle(f); }} />
+        <input ref={openRef} type="file" hidden accept=".json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openReport(f); }} />
       </div>
       {view === 'report' && !readMode ? (
         <div className="flex items-center gap-0.5 border-t border-pbi-line bg-pbi-chrome px-3 py-1">
@@ -151,6 +204,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
 export function LeftRail() {
   const view = useStore((s) => s.view);
   const setUi = useStore((s) => s.setUi);
+  const viewing = useStore((s) => s.viewing);
   const item = (id: 'report' | 'data', label: string, icon: React.ReactNode) => (
     <button
       onClick={() => setUi({ view: id })}
@@ -166,7 +220,7 @@ export function LeftRail() {
   return (
     <nav className="flex w-14 shrink-0 flex-col border-r border-pbi-line bg-pbi-chrome print:hidden">
       {item('report', 'Report', <BarChart3 size={19} />)}
-      {item('data', 'Data', <Table size={19} />)}
+      {viewing ? null : item('data', 'Data', <Table size={19} />)}
       <div className="mt-auto p-2 text-center text-pbi-mute" title="Everything runs in your browser. Nothing is uploaded.">
         <Database size={14} className="mx-auto" />
       </div>

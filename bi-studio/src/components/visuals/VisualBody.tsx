@@ -7,15 +7,19 @@ import { TableVisual } from './TableVisual';
 import { SlicerVisual } from './SlicerVisual';
 import type { BodyProps } from './shared';
 import { AlertTriangle } from 'lucide-react';
+import { useStore } from '../../store';
 
 export const VisualBody = memo(function VisualBody(p: BodyProps) {
   const { visual, ds, report, env, ambient, cross, onCross, colors } = p;
   const isData = visual.type !== 'slicer' && visual.type !== 'text';
-  const res = useMemo(
-    () => (isData ? queryVisual(visual, ds, report, env, ambient) : null),
+  // a "summary only" share carries each chart's finished result instead of rows
+  const frozen = useStore((s) => s.viewing?.snapshot?.[visual.id]);
+  const live = useMemo(
+    () => (isData && !frozen ? queryVisual(visual, ds, report, env, ambient) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isData, visual, ds, report.measures, report.currency, env, ambient],
+    [isData, frozen, visual, ds, report.measures, report.currency, env, ambient],
   );
+  const res = frozen ?? live;
 
   if (visual.type === 'text') {
     const o = visual.options;
@@ -41,7 +45,7 @@ export const VisualBody = memo(function VisualBody(p: BodyProps) {
   const dim0 = visual.dims.axis?.[0] ?? visual.dims.dims?.[0];
   const activeKey = cross && cross.visualId === visual.id ? cross.key : null;
   const onPick = (key: Key) => {
-    if (!dim0 || key === null) return;
+    if (frozen || !dim0 || key === null) return; // nothing to filter in a frozen summary
     if (activeKey !== null && activeKey === key) return onCross(null);
     onCross({ visualId: visual.id, field: dim0.field, grain: dim0.grain, key });
   };

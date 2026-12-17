@@ -12,6 +12,9 @@ import { AutoDashboard } from './components/AutoDashboard';
 import { ChatPanel } from './components/ChatPanel';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SqlDialog } from './components/SqlDialog';
+import { ShareDialog } from './components/ShareDialog';
+import { UnlockDialog } from './components/UnlockDialog';
+import { ViewerBanner } from './components/ViewerBanner';
 import { useSql } from './sqlStore';
 
 const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'range', 'file', 'submit']);
@@ -31,6 +34,9 @@ export function App() {
   const dialog = useStore((s) => s.dialog);
   const wizard = useStore((s) => s.wizard);
   const history = useStore((s) => s.history);
+  const share = useStore((s) => s.share);
+  const unlock = useStore((s) => s.unlock);
+  const viewing = useStore((s) => s.viewing);
   const sqlOpen = useSql((s) => s.session !== null);
   const fileActions = useFileActions();
   const [dragging, setDragging] = useState(false);
@@ -101,6 +107,7 @@ export function App() {
       }}
     >
       <TopBar fileActions={fileActions} />
+      {viewing ? <ViewerBanner /> : null}
       <div className="flex min-h-0 flex-1">
         <LeftRail />
         {view === 'report' ? (
@@ -119,8 +126,10 @@ export function App() {
       {dialog ? <FormulaDialog key={JSON.stringify(dialog)} /> : null}
       {wizard ? <AutoDashboard /> : null}
       {history ? <HistoryDialog /> : null}
+      {share ? <ShareDialog /> : null}
+      {unlock !== null ? <UnlockDialog text={unlock} /> : null}
       {sqlOpen ? <SqlDialog confirmReplace={fileActions.confirmReplace} /> : null}
-      <ChatPanel />
+      {viewing ? null : <ChatPanel />}
       {toast ? (
         <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-pbi-ink px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}

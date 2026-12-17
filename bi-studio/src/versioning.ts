@@ -52,7 +52,7 @@ export function startAutoVersions(): void {
   let lastAt = 0;
   const tick = (force: boolean) => {
     const s = useStore.getState();
-    if (!s.ready || !hasContent(s.report)) return;
+    if (!s.ready || s.viewing || !hasContent(s.report)) return;
     const r = hashReport(s.report);
     const d = hashDataset(s.ds);
     if (r === lastReport && d === lastDs) return;

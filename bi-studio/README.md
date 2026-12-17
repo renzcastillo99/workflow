@@ -113,6 +113,23 @@ Things to know:
 - A dump statement the reader cannot understand is skipped and reported at the top of the window; the rest still loads.
 - Files over 400 MB are refused. For anything large, summarise in the query (`GROUP BY`) so the dashboard receives hundreds of rows, not millions.
 
+## Sharing: a different file for each audience
+
+There is no server, so BI Studio cannot log people in or show each person a different dashboard from one place. What it can do is make **one file per audience**, each holding exactly what that audience should get. Click **Share**:
+
+1. **Pages**: tick the pages to include.
+2. **Data**: pick one.
+   - *Interactive, all the data*: they can click, filter and slice.
+   - *Interactive, only some rows*: for example only Region = Luzon. Other rows are not in the file at all.
+   - *Summary only*: the charts exactly as they look now. The file contains no rows and no columns, so nothing can be dug out of it. Slicers and clicking do not work, and tables are cut to their first 1,000 lines.
+3. **Protection**: an optional password. The whole file (even the report and column names) is locked with AES-256 (PBKDF2 key, 600,000 rounds). A lost password cannot be recovered, and a file that was changed after locking is refused.
+
+You can also leave out columns the chosen pages do not use, let the recipient make an editable copy, and **Remember these settings** under an audience name ("Finance", "Sales – Luzon") so the next file for that audience takes one click. The dialog always shows what leaves your computer: pages, rows, columns and whether a password is set.
+
+The recipient opens the `.bishare.json` file with **Open** (or drops it on the page). It opens as a view-only report: no editing, no data tab, no import. Their own report is saved before and put back on **Exit**, and a shared file is never saved over their work.
+
+**Be clear about what this is and is not.** "View only" is a convenience. Anyone who can open a file that contains rows can read those rows, using this app or a text editor. The protections that hold are *what you put in the file* (summary only, or only some rows) and *the password*. Pages and rows you leave out are not hidden inside the file; they are not there. Sending the file and the password through the same channel defeats the password.
+
 ## How big can the data be?
 
 Everything is computed in the browser, so speed depends on the row count and the computer. Measured in the production build in Chromium (dates, text and numbers; the Auto-dashboard "Analyst" design, 12 visuals on its first page):
@@ -164,7 +181,7 @@ The editor shows a live result (or a plain-English error) as you type, and refus
   `CALCULATE` *narrows* the current rows (conditions are ANDed with existing filters) rather than overriding them, and
   `ALL()` clears only the visual's grouping — it keeps slicers and filters (like `ALLSELECTED`).
 * **Local only.** Data lives in your browser (limit 1,000,000 rows per file). No live connection to databases or APIs, no
-  scheduled refresh, no publishing/sharing service, no sign-in or row-level security. Share by sending the `.bistudio.json` file.
+  scheduled refresh, no publishing service, no sign-in and no row-level security. Share by making a file per audience (see Sharing above); it cannot stop someone who has a file from reading the rows inside it, and there is no way to take a file back or make it expire.
 * **Fewer visuals than Power BI:** no matrix, map, gauge, waterfall, combo (bar + line) chart or custom visuals.
   Filters exist at page and report level, not per visual.
 * `.xls` (old Excel) is not supported — save as `.xlsx` or `.csv`.
