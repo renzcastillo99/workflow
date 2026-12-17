@@ -115,18 +115,25 @@ Things to know:
 
 ## How big can the data be?
 
-Everything is computed in the browser, so speed depends on the row count and the computer. Measured in Chromium on a 250,000-row file (13 MB CSV; dates, text and numbers):
+Everything is computed in the browser, so speed depends on the row count and the computer. Measured in the production build in Chromium (dates, text and numbers; the Auto-dashboard "Analyst" design, 12 visuals on its first page):
 
-| Step | Time |
-|---|---|
-| Import and analyse | about 3 s |
-| Draw a 12-visual dashboard | about 2.5 s |
-| Click a bar (re-filters every visual) | about 1 s |
-| Browser memory | about 200 MB |
+| Step | 250,000 rows (13 MB CSV) | 1,000,000 rows (50 MB CSV) |
+|---|---|---|
+| Import and analyse | 2.5 s | 7.3 s |
+| First page of the dashboard | 1.0 s | 2.9 s |
+| Open another page (the "Detail" table has 16,000 groups) | 0.9 to 1.7 s | 2.8 to 2.9 s |
+| Click a bar (re-filters every visual) | 0.3 s | 1.3 s |
+| Ask a question in the chat | under 1 s | 0.7 to 2.9 s |
+| Save a version | not measured | 2 s |
+| Reload and restore from the browser | not measured | 6.8 s |
+| Browser memory | 150 MB | 440 to 600 MB |
 
-The import limit is 250,000 rows. Run on the calculation engine alone (Node), a dashboard of 12 visuals refreshed in 0.3 s at 50,000 rows, 1.2 s at 250,000, 7 s at 1 million and 13 s at 2 million, with 1.5 GB of memory at 1 million. That is why the limit is where it is. The Auto-dashboard previews use a 20,000-row sample on big files (and say so); the dashboard you pick uses every row.
+The import limit is **1,000,000 rows**. Larger files are refused with a message. Notes:
 
-For data bigger than that, summarise it first with a `GROUP BY` query in the From SQL window. A column-oriented engine would make big tables several times faster; it is not built yet.
+- Measured on a desktop computer in Chrome/Edge (Chromium). Other browsers and low-memory computers were not tested; plan on 8 GB of RAM or more for million-row files.
+- The Auto-dashboard previews use a 20,000-row sample on big files (and say so); the dashboard you pick uses every row.
+- For data bigger than that, or to keep a dashboard instant, summarise it first with a `GROUP BY` query in the From SQL window.
+- Speed-ups so far: values are totalled as rows are read (no temporary lists), group lookups use no per-row strings, date buckets are remembered, the filtered rows are shared by all visuals on a page, and "share of total" style measures (`CALCULATE(…, ALL())`) are worked out once instead of once per group. That last one removed a case that took 23 s on 20,000 rows. A column-oriented engine could still be several times faster; it is not built.
 
 ## Formula language
 
@@ -156,7 +163,7 @@ The editor shows a live result (or a plain-English error) as you type, and refus
 * **DAX subset.** No time intelligence (`TOTALYTD`, `SAMEPERIODLASTYEAR`), no `FILTER`/`VALUES`/`RANKX`, no variables.
   `CALCULATE` *narrows* the current rows (conditions are ANDed with existing filters) rather than overriding them, and
   `ALL()` clears only the visual's grouping — it keeps slicers and filters (like `ALLSELECTED`).
-* **Local only.** Data lives in your browser (limit 250,000 rows per file). No live connection to databases or APIs, no
+* **Local only.** Data lives in your browser (limit 1,000,000 rows per file). No live connection to databases or APIs, no
   scheduled refresh, no publishing/sharing service, no sign-in or row-level security. Share by sending the `.bistudio.json` file.
 * **Fewer visuals than Power BI:** no matrix, map, gauge, waterfall, combo (bar + line) chart or custom visuals.
   Filters exist at page and report level, not per visual.

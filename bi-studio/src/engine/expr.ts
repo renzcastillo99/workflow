@@ -335,32 +335,78 @@ function evalBin(n: Extract<Node, { t: 'bin' }>, c: Ctx): Cell {
 function aggregate(fn: string, arg: Node | undefined, c: Ctx): Cell {
   if (fn === 'COUNTROWS') return c.rows.length;
   if (!arg) throw new ExprError(`${fn}() needs a column, e.g. ${fn}([Column])`);
+  const rows = c.rows;
+  const n = rows.length;
+  // The common case is a plain column, e.g. SUM([Revenue]): read the cell directly instead of walking the
+  // expression tree for every row.
+  const name = arg.t === 'ref' && c.cols.has(arg.name) ? arg.name : null;
   const rc: Ctx = { ...c, row: undefined };
-  const vals: Cell[] = new Array(c.rows.length);
-  for (let i = 0; i < c.rows.length; i++) {
-    rc.row = c.rows[i];
-    vals[i] = evaluate(arg, rc);
-  }
-  if (fn === 'COUNT') return vals.filter((v) => v !== null && v !== '').length;
-  if (fn === 'DISTINCTCOUNT') return new Set(vals.filter((v) => v !== null)).size;
-  const nums = vals.map(num).filter((v): v is number => v !== null);
-  switch (fn) {
-    case 'SUM':
-      return nums.reduce((a, b) => a + b, 0);
-    case 'AVERAGE':
-    case 'AVG':
-      return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
-    case 'MIN':
-      return nums.length ? nums.reduce((a, b) => Math.min(a, b)) : null;
-    case 'MAX':
-      return nums.length ? nums.reduce((a, b) => Math.max(a, b)) : null;
-    default: {
-      if (!nums.length) return null;
-      const s = nums.sort((a, b) => a - b);
-      const mid = s.length >> 1;
-      return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  const read = (r: Row): Cell => {
+    if (name !== null) return r[name] ?? null;
+    rc.row = r;
+    return evaluate(arg, rc);
+  };
+  if (fn === 'COUNT') {
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const v = read(rows[i]);
+      if (v !== null && v !== '') k++;
     }
+    return k;
   }
+  if (fn === 'DISTINCTCOUNT') {
+    const seen = new Set<Cell>();
+    for (let i = 0; i < n; i++) {
+      const v = read(rows[i]);
+      if (v !== null) seen.add(v);
+    }
+    return seen.size;
+  }
+  if (fn === 'SUM' || fn === 'AVERAGE' || fn === 'AVG' || fn === 'MIN' || fn === 'MAX') {
+    let sum = 0;
+    let k = 0;
+    let lo = 0;
+    let hi = 0;
+    for (let i = 0; i < n; i++) {
+      const v = num(read(rows[i]));
+      if (v === null) continue;
+      sum += v;
+      lo = k === 0 ? v : Math.min(lo, v);
+      hi = k === 0 ? v : Math.max(hi, v);
+      k++;
+    }
+    if (fn === 'SUM') return sum;
+    if (!k) return null;
+    return fn === 'MIN' ? lo : fn === 'MAX' ? hi : sum / k;
+  }
+  const nums: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const v = num(read(rows[i]));
+    if (v !== null) nums.push(v);
+  }
+  if (!nums.length) return null;
+  nums.sort((x, y) => x - y);
+  const mid = nums.length >> 1;
+  return nums.length % 2 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
+}
+
+/**
+ * CALCULATE(expr, ALL()) does not depend on the group being drawn, so a table with 50,000 groups would
+ * otherwise recompute the same grand total 50,000 times (that was the slowest thing in the app). The answer is
+ * remembered per (rows, measures, expression) and dropped with them.
+ */
+const allCache = new WeakMap<object, WeakMap<object, WeakMap<object, Cell>>>();
+
+function calculateOn(args: Node[], filters: Node[], rowsIn: Row[], c: Ctx): Cell {
+  let rows = rowsIn;
+  if (filters.length) {
+    const rc: Ctx = { ...c, row: undefined };
+    rows = rows.filter((r) => {
+      rc.row = r;
+      return filters.every((f) => truthy(evaluate(f, rc)));
+    });
+  }
+  return evaluate(args[0], { ...c, rows, row: undefined });
 }
 
 function arity(fn: string, args: Node[], min: number, max = min) {
@@ -470,19 +516,26 @@ function evalCall(fn: string, args: Node[], c: Ctx): Cell {
     case 'CALCULATE': {
       if (args.length < 1) throw new ExprError('CALCULATE() needs an expression, e.g. CALCULATE(SUM([Sales]), [Region] = "Luzon")');
       let rows = c.rows;
+      let all = false;
       const filters: Node[] = [];
       for (const a of args.slice(1)) {
-        if (a.t === 'call' && (a.fn === 'ALL' || a.fn === 'ALLSELECTED')) rows = c.allRows;
-        else filters.push(a);
+        if (a.t === 'call' && (a.fn === 'ALL' || a.fn === 'ALLSELECTED')) {
+          rows = c.allRows;
+          all = true;
+        } else filters.push(a);
       }
-      if (filters.length) {
-        const rc: Ctx = { ...c, row: undefined };
-        rows = rows.filter((r) => {
-          rc.row = r;
-          return filters.every((f) => truthy(evaluate(f, rc)));
-        });
+      if (all) {
+        // same rows + same measures + same expression = same answer, whichever group asks
+        let byEnv = allCache.get(c.allRows);
+        if (!byEnv) allCache.set(c.allRows, (byEnv = new WeakMap()));
+        let byArgs = byEnv.get(c.measuresByName);
+        if (!byArgs) byEnv.set(c.measuresByName, (byArgs = new WeakMap()));
+        if (byArgs.has(args)) return byArgs.get(args) as Cell;
+        const out = calculateOn(args, filters, rows, c);
+        byArgs.set(args, out);
+        return out;
       }
-      return evaluate(args[0], { ...c, rows, row: undefined });
+      return calculateOn(args, filters, rows, c);
     }
     default:
       throw new ExprError(`Unknown function ${fn}()`);

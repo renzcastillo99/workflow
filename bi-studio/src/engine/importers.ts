@@ -2,7 +2,8 @@ import Papa from 'papaparse';
 import type { Dataset } from '../types';
 import { buildDataset } from './infer';
 
-export const MAX_ROWS = 250_000;
+/** Tested up to this size in Chromium (about 600 MB of memory, ~3 s per page). */
+export const MAX_ROWS = 1_000_000;
 
 function stripExt(name: string): string {
   return name.replace(/\.[^.]+$/, '') || 'Data';

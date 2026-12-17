@@ -196,7 +196,7 @@ export const useStore = create<State>((set, get) => {
       get().loadAll(ds, r, `Before importing “${ds.name}”`);
       set({ view: 'report', wizard: true });
       if (ds.rows.length >= BIG_ROWS) {
-        get().notify(`${ds.rows.length.toLocaleString()} rows loaded. Charts may take a second or two to refresh. For very large data, summarise it first (From SQL: GROUP BY) and the dashboard stays fast.`);
+        get().notify(`${ds.rows.length.toLocaleString()} rows loaded. Pages may take a few seconds to draw and charts a moment to refresh. To keep it fast, summarise the data first (From SQL: GROUP BY).`);
       }
     },
     loadSample: () => {

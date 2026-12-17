@@ -3,8 +3,7 @@ import type { Grain } from '../types';
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY = 86_400_000;
 
-/** A sortable numeric bucket key for a date (UTC ms) at the given grain. */
-export function dateKey(ms: number, grain: Grain): number {
+function computeKey(ms: number, grain: Grain): number {
   const d = new Date(ms);
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth();
@@ -13,11 +12,27 @@ export function dateKey(ms: number, grain: Grain): number {
       return y;
     case 'quarter':
       return y * 4 + Math.floor(m / 3);
-    case 'month':
-      return y * 12 + m;
     default:
-      return Math.floor(ms / DAY) * DAY;
+      return y * 12 + m;
   }
+}
+
+// A column of a million dates holds only a few thousand distinct days, so remember each answer
+// instead of building a Date object for every row.
+const memo: Record<'year' | 'quarter' | 'month', Map<number, number>> = { year: new Map(), quarter: new Map(), month: new Map() };
+const MEMO_LIMIT = 200_000;
+
+/** A sortable numeric bucket key for a date (UTC ms) at the given grain. */
+export function dateKey(ms: number, grain: Grain): number {
+  if (grain !== 'year' && grain !== 'quarter' && grain !== 'month') return Math.floor(ms / DAY) * DAY;
+  const m = memo[grain];
+  let k = m.get(ms);
+  if (k === undefined) {
+    k = computeKey(ms, grain);
+    if (m.size >= MEMO_LIMIT) m.clear();
+    m.set(ms, k);
+  }
+  return k;
 }
 
 export function dateKeyLabel(key: number, grain: Grain): string {

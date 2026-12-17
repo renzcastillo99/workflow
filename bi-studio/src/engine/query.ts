@@ -52,7 +52,37 @@ export function crossAsFilter(c: CrossFilter): Filter {
   return { id: 'cross', field: c.field, grain: c.grain, kind: 'in', values: [c.key], sourceId: c.visualId };
 }
 
-/** Rows that pass every filter, ignoring filters produced by `excludeSource` (a slicer isn't filtered by itself). */
+function compile(f: Filter, cols: Map<string, Column>): (row: Row) => boolean {
+  const col = cols.get(f.field);
+  const field = f.field;
+  if (f.kind === 'in') {
+    const set = new Set<Key>(f.values ?? []);
+    const grain = f.grain;
+    return (row) => {
+      const k = keyOf(row[field], col, grain);
+      return k !== null && set.has(k);
+    };
+  }
+  const grain = col?.type === 'date' ? f.grain : undefined;
+  const min = f.min;
+  const max = f.max;
+  return (row) => {
+    const cell = row[field];
+    if (typeof cell !== 'number') return false; // blanks, booleans and text never fall inside a range
+    const v = grain ? dateKeyStart(dateKey(cell, grain), grain) : cell;
+    if (min !== null && min !== undefined && v < min) return false;
+    if (max !== null && max !== undefined && v > max) return false;
+    return true;
+  };
+}
+
+// Every visual on a page is filtered by the same slicers, so remember the answer for the last few filter
+// combinations instead of scanning every row once per visual. Keyed by the rows array itself: any change to the
+// data makes a new array, which retires its entries.
+const filterCache = new WeakMap<Row[], Map<string, Row[]>>();
+const CACHE_SLOTS = 8;
+
+/** Rows that pass every filter, ignoring filters produced by `excludeSource` (a slicer isn't filtered by itself). The result may be shared: do not modify it. */
 export function filterRows(
   ds: Dataset,
   filters: Filter[],
@@ -66,34 +96,83 @@ export function filterRows(
   );
   if (!active.length) return ds.rows;
   const cmap = cols ?? new Map(ds.columns.map((c) => [c.name, c]));
-  return ds.rows.filter((r) => active.every((f) => rowPasses(r, f, cmap)));
+  const sig = JSON.stringify(active.map((f) => [f.field, cmap.get(f.field)?.type, f.grain, f.kind, f.values, f.min, f.max]));
+  let slots = filterCache.get(ds.rows);
+  if (!slots) filterCache.set(ds.rows, (slots = new Map()));
+  const hit = slots.get(sig);
+  if (hit) return hit;
+  const tests = active.map((f) => compile(f, cmap));
+  const rows = ds.rows;
+  const out: Row[] = [];
+  outer: for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    for (let t = 0; t < tests.length; t++) if (!tests[t](r)) continue outer;
+    out.push(r);
+  }
+  if (slots.size >= CACHE_SLOTS) slots.delete(slots.keys().next().value as string);
+  slots.set(sig, out);
+  return out;
 }
 
 function aggColumn(rows: Row[], field: string, fn: AggFn): Cell {
+  const n = rows.length;
   if (fn === 'count') {
-    let n = 0;
-    for (const r of rows) if (r[field] !== null && r[field] !== undefined && r[field] !== '') n++;
-    return n;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const v = rows[i][field];
+      if (v !== null && v !== undefined && v !== '') k++;
+    }
+    return k;
   }
   if (fn === 'distinct') {
     const s = new Set<Cell>();
-    for (const r of rows) if (r[field] !== null && r[field] !== undefined) s.add(r[field]);
+    for (let i = 0; i < n; i++) {
+      const v = rows[i][field];
+      if (v !== null && v !== undefined) s.add(v);
+    }
     return s.size;
   }
-  const nums: number[] = [];
-  for (const r of rows) {
-    const v = r[field];
-    if (typeof v === 'number' && Number.isFinite(v)) nums.push(v);
+  if (fn === 'median') {
+    const nums: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const v = rows[i][field];
+      if (typeof v === 'number' && Number.isFinite(v)) nums.push(v);
+    }
+    if (!nums.length) return null;
+    nums.sort((a, b) => a - b);
+    const mid = nums.length >> 1;
+    return nums.length % 2 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
   }
-  if (fn === 'sum') return nums.reduce((a, b) => a + b, 0);
-  if (!nums.length) return null;
-  if (fn === 'avg') return nums.reduce((a, b) => a + b, 0) / nums.length;
-  if (fn === 'min') return nums.reduce((a, b) => (b < a ? b : a));
-  if (fn === 'max') return nums.reduce((a, b) => (b > a ? b : a));
-  nums.sort((a, b) => a - b);
-  const mid = nums.length >> 1;
-  return nums.length % 2 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
+  const a = new Acc();
+  for (let i = 0; i < n; i++) a.add(rows[i][field]);
+  return a.result(fn);
 }
+
+/** Running totals for sum / avg / min / max / count, so big groups never have to be held as lists of rows. */
+class Acc {
+  sum = 0;
+  n = 0;
+  lo = 0;
+  hi = 0;
+  cnt = 0;
+  add(v: Cell | undefined): void {
+    if (v !== null && v !== undefined && v !== '') this.cnt++;
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      this.sum += v;
+      this.lo = this.n === 0 ? v : v < this.lo ? v : this.lo;
+      this.hi = this.n === 0 ? v : v > this.hi ? v : this.hi;
+      this.n++;
+    }
+  }
+  result(fn: AggFn): Cell {
+    if (fn === 'count') return this.cnt;
+    if (fn === 'sum') return this.sum;
+    if (!this.n) return null;
+    return fn === 'avg' ? this.sum / this.n : fn === 'min' ? this.lo : this.hi;
+  }
+}
+
+const STREAMABLE = new Set<AggFn | undefined>(['sum', 'avg', 'min', 'max', 'count', undefined]);
 
 export interface QuerySpec {
   dims: DimField[];
@@ -125,30 +204,65 @@ export function runQuery(
 ): QueryOut {
   try {
     const cols = env.cols;
-    const buckets = new Map<string, { keys: Key[]; rows: Row[] }>();
-    if (!spec.dims.length) {
-      buckets.set('', { keys: [], rows });
+    const measureById = new Map(report.measures.map((m) => [m.id, m]));
+    const nd = spec.dims.length;
+    const dimCols = spec.dims.map((d) => cols.get(d.field));
+
+    interface Bucket {
+      keys: Key[];
+      rows: Row[];
+      accs?: Acc[];
+    }
+    const order: Bucket[] = []; // buckets in the order their first row appeared
+    // Plain column totals (sum / avg / min / max / count) are accumulated as rows go by; anything else
+    // (measures, distinct count, median) needs the rows of each group.
+    const stream = nd > 0 && spec.vals.length > 0 && spec.vals.every((v) => !v.measure && !!v.field && STREAMABLE.has(v.fn ?? 'sum'));
+    const fields = spec.vals.map((v) => v.field as string);
+
+    if (nd === 0) {
+      order.push({ keys: [], rows });
     } else {
-      for (const r of rows) {
-        const keys = spec.dims.map((d) => keyOf(r[d.field], cols.get(d.field), d.grain));
-        const id = keys.map((k) => (k === null ? '\u0000' : typeof k + ':' + k)).join('\u0001');
-        let b = buckets.get(id);
-        if (!b) buckets.set(id, (b = { keys, rows: [] }));
-        b.rows.push(r);
+      const root = new Map<Key, unknown>();
+      const keyAt = (r: Row, i: number): Key => keyOf(r[spec.dims[i].field], dimCols[i], spec.dims[i].grain);
+      for (let ri = 0; ri < rows.length; ri++) {
+        const r = rows[ri];
+        let m = root;
+        let b: Bucket | undefined;
+        const keys: Key[] = nd === 1 ? [] : new Array(nd);
+        for (let i = 0; i < nd; i++) {
+          const k = keyAt(r, i);
+          if (nd > 1) keys[i] = k;
+          if (i === nd - 1) {
+            b = m.get(k) as Bucket | undefined;
+            if (!b) {
+              b = { keys: nd === 1 ? [k] : keys, rows: [], accs: stream ? spec.vals.map(() => new Acc()) : undefined };
+              m.set(k, b);
+              order.push(b);
+            }
+          } else {
+            let next = m.get(k) as Map<Key, unknown> | undefined;
+            if (!next) m.set(k, (next = new Map()));
+            m = next;
+          }
+        }
+        if (stream) {
+          const accs = (b as Bucket).accs as Acc[];
+          for (let v = 0; v < accs.length; v++) accs[v].add(r[fields[v]]);
+        } else (b as Bucket).rows.push(r);
       }
     }
-    const measureById = new Map(report.measures.map((m) => [m.id, m]));
     const base: Ctx = { ...env, rows, allRows: rows, depth: 0 };
     const groups: Group[] = [];
-    for (const b of buckets.values()) {
+    for (const b of order) {
       const vals: Record<string, Cell> = {};
-      for (const v of spec.vals) {
+      for (let vi = 0; vi < spec.vals.length; vi++) {
+        const v = spec.vals[vi];
         if (v.measure) {
           const m = measureById.get(v.measure);
           if (!m) throw new Error('A measure used by this visual was deleted');
           vals[v.id] = evaluate(parse(m.expr), { ...base, rows: b.rows });
         } else if (v.field) {
-          vals[v.id] = aggColumn(b.rows, v.field, v.fn ?? 'sum');
+          vals[v.id] = b.accs ? b.accs[vi].result(v.fn ?? 'sum') : aggColumn(b.rows, v.field, v.fn ?? 'sum');
         }
       }
       groups.push({
