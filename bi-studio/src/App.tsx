@@ -9,6 +9,7 @@ import { RightPane } from './components/VizPane';
 import { DataView } from './components/DataView';
 import { FormulaDialog } from './components/FormulaDialog';
 import { AutoDashboard } from './components/AutoDashboard';
+import { ChatPanel } from './components/ChatPanel';
 
 const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'range', 'file', 'submit']);
 /** True when keystrokes belong to a text control (so Delete / Ctrl+Z must not act on the report). */
@@ -112,6 +113,7 @@ export function App() {
       </div>
       {dialog ? <FormulaDialog key={JSON.stringify(dialog)} /> : null}
       {wizard ? <AutoDashboard /> : null}
+      <ChatPanel />
       {toast ? (
         <div role="status" className="fixed bottom-12 left-1/2 z-[60] max-w-lg -translate-x-1/2 rounded bg-pbi-ink px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}

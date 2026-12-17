@@ -59,6 +59,30 @@ style tables). It cannot answer free-form questions. The written findings are st
 applied; they do not update when you filter. Currency is not detected from the file — set the symbol in the dialog.
 Data is analysed on a sample of up to 60,000 rows for column typing; findings use every row.
 
+## Ask your data (free chat, no AI service)
+
+Click **Ask** in the top bar and type a question in plain English. Everything runs in your browser: **no subscription, no API key, no tokens, and no network calls** (the E2E test asserts that no request leaves localhost while chatting).
+
+It is **not an LLM**. It is a rule-based question answerer that sits on the same engine as the dashboards, so every number comes from your data and can be checked. It shows a *How I read this* line with every answer, and says so when it does not understand.
+
+| You can ask | Example |
+| --- | --- |
+| Totals | "What is total revenue?", "How many orders in 2024?" |
+| Breakdowns | "Revenue by region", "Profit by category and channel" |
+| Rankings | "Top 5 customers by revenue", "Which region is weakest?" |
+| Shares | "Share of revenue by category", "What share is Luzon?" |
+| Trends | "Revenue trend by month", "Profit by quarter" |
+| Comparisons | "Compare 2023 vs 2024", "Luzon vs Visayas", "2024 vs 2023 by region" |
+| Explanations | "Why did revenue change last month?" (volume vs. value per order, and the categories that moved it) |
+| Checks | "Anything unusual?", "What columns do I have?", "What regions are there?" |
+
+Short follow-ups work ("and by channel?", "what about 2023?", "only Luzon", "all time" to reset the period). Typos and plurals are tolerated ("revnue by regoin"). Each answer can be placed on the dashboard with **Add to dashboard**: the chart, the measures it needs and its period/filters come along (a visual can carry its own filters, shown in the Filters pane).
+
+Limits, on purpose:
+- Dates are relative to **your data's latest date**, never today's calendar: "last month" is the latest *complete* month, and a half-finished month is never read as a drop. "Yesterday" / "this week" are refused with a message.
+- It understands common analyst questions, not free-form reasoning. No row-level lookups ("what did customer 12 buy on Tuesday?"), no weekly grouping, no forecasting.
+- "Why" answers describe *where* a change happened; they cannot know *causes* outside the data.
+
 ## Formula language
 
 A subset of DAX. `[Name]` is a column or a measure.

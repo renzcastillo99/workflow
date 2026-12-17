@@ -80,7 +80,7 @@ export interface VisualResult {
 }
 
 export function queryVisual(v: Visual, ds: Dataset, report: Report, env: Env, ambient: Filter[]): VisualResult {
-  const rows = filterRows(ds, ambient, v.id, env.cols);
+  const rows = filterRows(ds, v.filters?.length ? [...ambient, ...v.filters] : ambient, v.id, env.cols);
   const spec = visualSpec(v, ds);
   const out = runQuery(report, env, rows, spec);
   let totals: Record<string, Cell> | undefined;

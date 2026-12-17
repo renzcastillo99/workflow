@@ -1,4 +1,5 @@
 import type { Dataset, DimField, Grain, Measure, Page, Row, ThemeId, ValueField, Visual, VisualType } from '../types';
+import { monthCoverage } from './coverage';
 import { dateKey, dateKeyLabel } from './dates';
 import { formatValue } from './format';
 import { dateStats, profileDataset, title, type ColProfile, type DataProfile } from './profile';
@@ -177,23 +178,11 @@ function buildInsights(ds: Dataset, p: DataProfile, ms: MeasureSet, primary: str
   // time: compare complete periods only, so a half-finished month is never read as a drop
   if (dateCol) {
     const monthly = groupBy(ds, primary, (r) => (typeof r[dateCol] === 'number' ? dateKey(r[dateCol] as number, 'month') : null), dateCol);
+    const cov = monthCoverage(ds, dateCol);
     const keys = [...monthly.keys()].map(Number).sort((a, b) => a - b);
     if (keys.length >= 3) {
-      // Only the first and last month of the range can be partial. A month counts as complete when the data
-      // actually reaches its edge (start by day 4, end within 3 days of month-end). Month-level data (one date per
-      // month) has no edges to check, so every month counts.
-      const dayCounts = keys.map((k) => monthly.get(k)!.days.size).sort((a, b) => a - b);
-      const monthLevel = dayCounts[dayCounts.length >> 1] <= 2;
-      const dom = (dayNo: number) => new Date(dayNo * 86_400_000).getUTCDate();
-      const monthLen = (k: number) => new Date(Date.UTC(Math.floor(k / 12), (k % 12) + 1, 0)).getUTCDate();
-      const isComplete = (k: number) => {
-        if (monthLevel) return true;
-        const days = [...monthly.get(k)!.days];
-        if (k === keys[0] && dom(Math.min(...days)) > 4) return false;
-        if (k === keys[keys.length - 1] && dom(Math.max(...days)) < monthLen(k) - 3) return false;
-        return true;
-      };
-      const complete = keys.filter(isComplete);
+      // Only complete months are compared (see monthCoverage): a half-finished month is never read as a drop.
+      const complete = cov ? cov.complete : keys;
       if (complete.length >= 2) {
         const last = complete[complete.length - 1];
         const prev = complete[complete.length - 2];

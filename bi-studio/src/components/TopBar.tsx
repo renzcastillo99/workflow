@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { BarChart3, Database, Eye, FolderOpen, FileUp, Pencil, Printer, Redo2, Save, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
+import { BarChart3, Database, Eye, FolderOpen, FileUp, MessageCircleQuestion, Pencil, Printer, Redo2, Save, Sparkles, Table, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store';
+import { useAsk } from '../askStore';
 import { importFile } from '../engine/importers';
 import { downloadText, parseReportFile, type ReportFile } from '../engine/storage';
 import { VISUAL_NAMES } from '../engine/wells';
@@ -88,6 +89,9 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
         </button>
         <button className={`${tb} font-medium`} disabled={view !== 'report'} onClick={() => setUi({ wizard: true })} title="Let the analyst design a dashboard and write the measures for this data">
           <WandSparkles size={14} /> Auto-dashboard
+        </button>
+        <button className={`${tb} font-medium`} onClick={() => useAsk.getState().setOpen(!useAsk.getState().open)} title="Ask questions about your data in plain English — free, works offline">
+          <MessageCircleQuestion size={14} /> Ask
         </button>
         <button className={tb} onClick={() => openRef.current?.click()} title="Open a saved .bistudio.json report">
           <FolderOpen size={14} /> Open

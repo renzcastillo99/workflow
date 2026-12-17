@@ -56,6 +56,8 @@ interface State {
   newFromDataset: (ds: Dataset) => void;
   loadSample: () => void;
   loadFile: (f: ReportFile) => void;
+  /** Place a chart proposed by the Ask assistant on the current page (adding the measures it needs). Returns the new visual's id. */
+  addAnswerVisual: (visual: Visual, measures: Measure[]) => string;
   /** Put an Auto-analyst design into the report (replace everything, or add its pages). */
   applyDesign: (d: Design, currency: string, mode: 'replace' | 'append') => void;
   undo: () => void;
@@ -266,6 +268,23 @@ export const useStore = create<State>((set, get) => {
       const v = newVisual(type, { y: nextY(p), ...over });
       commit((r) => mapPage(r, p.id, (pg) => ({ ...pg, visuals: [...pg.visuals, v] })));
       set({ selectedId: v.id, rightTab: 'build' });
+      return v.id;
+    },
+    addAnswerVisual: (visual, measures) => {
+      const p = page();
+      const v: Visual = {
+        ...visual,
+        id: uid('v'),
+        x: 0,
+        y: nextY(p),
+        filters: visual.filters?.map((f) => ({ ...f, id: uid('flt') })),
+      };
+      commit((r) => {
+        const have = new Set(r.measures.map((m) => m.id));
+        const add = measures.filter((m) => !have.has(m.id));
+        return mapPage({ ...r, measures: add.length ? [...r.measures, ...add] : r.measures }, p.id, (pg) => ({ ...pg, visuals: [...pg.visuals, v] }));
+      });
+      set({ selectedId: v.id, rightTab: 'build', view: 'report' });
       return v.id;
     },
     updateVisual: (id, fn, opts) => {

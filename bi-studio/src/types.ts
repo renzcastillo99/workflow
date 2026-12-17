@@ -86,6 +86,8 @@ export interface Visual {
   dims: Record<string, DimField[]>;
   vals: Record<string, ValueField[]>;
   options: VisualOptions;
+  /** Filters that apply to this visual only (e.g. an answer about "2024" or "Luzon"); page filters and slicers still apply on top. */
+  filters?: Filter[];
 }
 
 export interface Filter {

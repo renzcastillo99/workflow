@@ -12,9 +12,28 @@ export function FiltersPane() {
   const report = useStore((s) => s.report);
   const pageId = useStore((s) => s.pageId);
   const ds = useStore((s) => s.ds);
+  const selectedId = useStore((s) => s.selectedId);
   const page = report.pages.find((p) => p.id === pageId) ?? report.pages[0];
+  const visual = page.visuals.find((v) => v.id === selectedId);
   return (
     <div>
+      {visual?.filters?.length ? (
+        <Section title="Filters on this visual">
+          {visual.filters.map((f) => (
+            <div key={f.id} className="flex items-center gap-1.5 rounded border border-pbi-accent bg-[#F3F8FD] px-2 py-1.5 text-xs">
+              <span className="flex-1">{describeFilter(f, ds)}</span>
+              <button
+                aria-label={`Remove visual filter ${f.field}`}
+                onClick={() => useStore.getState().updateVisual(visual.id, (v) => ({ ...v, filters: v.filters?.filter((x) => x.id !== f.id) }))}
+                className="text-pbi-mute hover:text-pbi-ink"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+          <p className="text-[11px] text-pbi-mute">These apply to this chart only (they came from a question you asked). Remove one to show all the data.</p>
+        </Section>
+      ) : null}
       <FilterGroup title="Filters on this page" scope="page" filters={page.filters} ds={ds} />
       <FilterGroup title="Filters on all pages" scope="report" filters={report.filters} ds={ds} />
       <p className="px-3 py-3 text-[11px] text-pbi-mute">
@@ -22,6 +41,13 @@ export function FiltersPane() {
       </p>
     </div>
   );
+}
+
+function describeFilter(f: Filter, ds: Dataset): string {
+  const col = ds.columns.find((c) => c.name === f.field);
+  if (f.kind === 'in') return `${f.field}: ${(f.values ?? []).map((v) => labelOf(v, col, f.grain)).join(', ')}`;
+  const d = (n?: number | null) => (n == null ? '…' : toISODate(n));
+  return col?.type === 'date' ? `${f.field}: ${d(f.min)} to ${d(f.max)}` : `${f.field}: ${f.min ?? '…'} to ${f.max ?? '…'}`;
 }
 
 function FilterGroup({ title, scope, filters, ds }: { title: string; scope: 'page' | 'report'; filters: Filter[]; ds: Dataset }) {
