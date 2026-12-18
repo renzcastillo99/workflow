@@ -19,6 +19,7 @@ import { autoPlace, changeType, dropOnWell, removeRef, type FieldRef } from './e
 import { check, computeColumn } from './engine/expr';
 import type { Design } from './engine/autodash';
 import { hasContent, saveVersion } from './engine/versions';
+import { applyLayout, resetLayout, sameLayout, type Device, type Placed } from './engine/responsive';
 import type { SharePayload } from './engine/share';
 import type { VisualResult } from './engine/visualQuery';
 import {
@@ -71,12 +72,14 @@ interface State {
   unlock: string | null;
   /** The welcome screen (shown on a first visit, and from the logo). */
   welcome: boolean;
+  /** Width (px) of the phone / tablet preview above the canvas; null = use the real width. Never saved with the report. */
+  previewWidth: number | null;
   viewing: Viewing | null;
 
   // plumbing
   init: () => Promise<void>;
   notify: (msg: string) => void;
-  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard' | 'history' | 'share' | 'unlock' | 'welcome'>>) => void;
+  setUi: (p: Partial<Pick<State, 'view' | 'readMode' | 'rightTab' | 'dialog' | 'selectedId' | 'wizard' | 'history' | 'share' | 'unlock' | 'welcome' | 'previewWidth'>>) => void;
   /** Open a share file read-only. The person's own report is kept aside and returns on exit. */
   openShared: (p: SharePayload) => void;
   exitViewer: () => void;
@@ -114,7 +117,10 @@ interface State {
   updateVisual: (id: string, fn: (v: Visual) => Visual, opts?: { noHistory?: boolean }) => void;
   removeVisual: (id: string) => void;
   duplicateVisual: (id: string) => void;
-  setLayout: (items: readonly { i: string; x: number; y: number; w: number; h: number }[]) => void;
+  /** Save what was dragged or resized, for the desktop layout or (from a phone / tablet preview) that device's own layout. */
+  setLayout: (items: readonly { i: string; x: number; y: number; w: number; h: number }[], device?: Device) => void;
+  /** Throw away a hand-made phone / tablet layout of the current page and go back to the automatic one. */
+  resetDeviceLayout: (device: Device) => void;
   toggleField: (ref: FieldRef) => void;
   dropField: (visualId: string, well: string, ref: FieldRef) => void;
   setVisualType: (id: string, type: VisualType) => void;
@@ -190,6 +196,7 @@ export const useStore = create<State>((set, get) => {
     cross: null,
     view: 'report',
     readMode: false,
+    previewWidth: null,
     rightTab: 'build',
     dialog: null,
     toast: null,
@@ -238,6 +245,7 @@ export const useStore = create<State>((set, get) => {
         cross: null,
         view: 'report',
         readMode: true,
+        previewWidth: null,
         dialog: null,
         wizard: false,
         history: false,
@@ -249,7 +257,7 @@ export const useStore = create<State>((set, get) => {
     exitViewer: () => {
       const v = get().viewing;
       if (!v) return;
-      set({ ...v.stash, viewing: null, selectedId: null, cross: null });
+      set({ ...v.stash, viewing: null, selectedId: null, cross: null, previewWidth: null });
     },
     makeCopy: () => {
       const v = get().viewing;
@@ -405,27 +413,19 @@ export const useStore = create<State>((set, get) => {
       const p = page();
       const src = p.visuals.find((v) => v.id === id);
       if (!src) return;
-      const copy: Visual = { ...src, id: uid('v'), x: Math.min(src.x + 1, 24 - src.w), y: src.y + 1, title: src.title };
+      const copy: Visual = { ...src, id: uid('v'), x: Math.min(src.x + 1, 24 - src.w), y: src.y + 1, title: src.title, alt: undefined };
       commit((r) => mapPage(r, p.id, (pg) => ({ ...pg, visuals: [...pg.visuals, copy] })));
       set({ selectedId: copy.id });
     },
-    setLayout: (items) => {
+    setLayout: (items, device = 'desktop') => {
       const p = page();
-      const byId = new Map(items.map((i) => [i.i, i]));
-      const changed = p.visuals.some((v) => {
-        const i = byId.get(v.id);
-        return i && (i.x !== v.x || i.y !== v.y || i.w !== v.w || i.h !== v.h);
-      });
-      if (!changed) return;
-      commit((r) =>
-        mapPage(r, p.id, (pg) => ({
-          ...pg,
-          visuals: pg.visuals.map((v) => {
-            const i = byId.get(v.id);
-            return i ? { ...v, x: i.x, y: i.y, w: i.w, h: i.h } : v;
-          }),
-        })),
-      );
+      const placed: Placed[] = items.map((i) => ({ id: i.i, x: i.x, y: i.y, w: i.w, h: i.h }));
+      if (sameLayout(p, device, placed)) return;
+      commit((r) => mapPage(r, p.id, (pg) => applyLayout(pg, device, placed)));
+    },
+    resetDeviceLayout: (device) => {
+      const p = page();
+      commit((r) => mapPage(r, p.id, (pg) => resetLayout(pg, device)));
     },
     toggleField: (ref) => {
       const s = get();

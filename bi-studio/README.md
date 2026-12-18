@@ -183,6 +183,24 @@ The 20-million-row run was **not** done in a browser with a 1.5 GB file; from th
 
 The interface uses frosted-glass panels (translucent white with a soft blur) floating over a pastel backdrop, with an indigo accent and warm paper tones. On your first visit a **Welcome** screen offers the four ways to start: import your data, explore the sample, summarise a very big file, or open a saved report. Click the logo (top left) any time to bring it back. **Dark mode:** the animated switch in the top bar flips between the light and dark looks. The knob slides, the sun or moon (drawn in pixels) crumbles into pixel dust that settles into the other icon, the glow changes from amber to lavender, and the page cross-fades. With "reduce motion" turned on in your system, it just flips. Until you choose, it follows your device's setting; your choice is remembered on this device (it is not part of the report, so shared files look the same for everyone). Printing is always on plain white paper. Reduced-motion settings are respected, browsers without blur support fall back to solid panels, and printing always produces a plain white page.
 
+## Phone and tablet layouts
+
+You draw the dashboard once, for desktop (24 columns). Narrower screens get their own arrangement:
+**tablet** (12 columns, below 1024 px) and **phone** (4 columns, below 640 px).
+
+- **Automatic by default.** The visuals keep their reading order and are flowed into rows: KPI cards two to a row,
+  half-width charts side by side on a tablet, wide charts and tables on a row of their own, charts kept tall enough to read.
+  A row never ends with a hole.
+- **Preview bar** above the canvas: Phone / Tablet / Desktop buttons and a width slider with the 640 and 1024 px
+  breakpoints marked, plus a live readout ("390 px · Phone layout · 4 cols"). Shown on screens 1024 px and wider.
+- **Arrange by hand.** Drag or resize a visual while a phone or tablet preview is on and that page keeps its own layout for
+  that device ("arranged by hand"). **Reset to automatic** goes back. Desktop is never touched by phone or tablet edits.
+  Visuals added later land under a hand-made layout.
+- **Reading view and share files follow the real screen width**, so someone opening a share file on a phone sees the phone
+  layout without doing anything. Looking never changes the saved layout. Printing always uses the desktop layout.
+- The hand-made layouts are saved with the report, in version history, undo/redo, and share files (including
+  password-locked ones). Reports made before this feature simply get automatic layouts.
+
 ## Formula language
 
 A subset of DAX. `[Name]` is a column or a measure.

@@ -106,6 +106,16 @@ export interface Visual {
   options: VisualOptions;
   /** Filters that apply to this visual only (e.g. an answer about "2024" or "Luzon"); page filters and slicers still apply on top. */
   filters?: Filter[];
+  /** Hand-made placement on narrower screens (used when the page's `manual` flag for that device is on). */
+  alt?: { tablet?: Rect; mobile?: Rect };
+}
+
+/** A position on the dashboard grid. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface Filter {
@@ -125,6 +135,8 @@ export interface Page {
   name: string;
   visuals: Visual[];
   filters: Filter[];
+  /** Devices whose layout was arranged by hand; the others are worked out from the desktop layout. */
+  manual?: { tablet?: boolean; mobile?: boolean };
 }
 
 export type ThemeId = 'classic' | 'ocean' | 'sunset' | 'forest' | 'mono';

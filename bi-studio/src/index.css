@@ -365,3 +365,22 @@ textarea {
     display: none !important;
   }
 }
+
+/* ---- device preview (phone / tablet) ---- */
+.device-frame {
+  border-radius: 1.5rem;
+  border: 1px solid rgb(var(--line) / 0.35);
+  background: rgb(var(--surface) / 0.35);
+  box-shadow: 0 18px 50px -22px rgb(var(--ink) / 0.35);
+  transition: max-width 0.25s ease;
+}
+.device-range {
+  accent-color: rgb(var(--accent));
+  height: 1.1rem;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-frame {
+    transition: none;
+  }
+}

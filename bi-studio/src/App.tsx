@@ -113,8 +113,10 @@ export function App() {
     >
       <TopBar fileActions={fileActions} />
       {viewing ? <ViewerBanner /> : null}
-      <div className="flex min-h-0 flex-1 gap-3 p-3">
-        <LeftRail />
+      <div className="flex min-h-0 flex-1 gap-3 p-3 max-sm:gap-0 max-sm:p-1.5">
+        <div className={readMode ? 'contents max-sm:hidden' : 'contents'}>
+          <LeftRail />
+        </div>
         {view === 'report' ? (
           <>
             <main className="flex min-w-0 flex-1 flex-col">
