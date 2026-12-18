@@ -153,6 +153,68 @@ button:active:not(:disabled) {
 ::selection {
   background: var(--select);
 }
+/* ---- theme switch: a pill with a pixel-icon knob (see AppearanceToggle) ---- */
+.mode-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 64px;
+  height: 32px;
+  padding: 0;
+  border-radius: 13px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.45s, box-shadow 0.45s, border-color 0.45s, filter 0.45s;
+}
+.mode-switch:focus-visible {
+  outline-offset: 3px;
+  border-radius: 13px;
+}
+.mode-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  transform: translateX(0);
+  transition: transform 0.45s cubic-bezier(0.5, 0, 0.2, 1), background 0.45s, box-shadow 0.45s;
+}
+/* dark: near-black track, knob on the left with a lavender under-glow */
+.mode-switch[data-state='dark'] {
+  background: #0d0c13;
+  border-color: rgba(150, 140, 255, 0.28);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 0 14px rgba(120, 110, 255, 0.3);
+}
+.mode-switch[data-state='dark'] .mode-knob {
+  background: linear-gradient(180deg, #3b3a48, #2a2933);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07) inset, 0 3px 9px rgba(135, 125, 255, 0.8), inset 0 -2px 0 rgba(196, 188, 255, 0.95);
+}
+/* light: pale track, knob slid to the right with an amber glow on its edge */
+.mode-switch[data-state='light'] {
+  background: #e6e4ec;
+  border-color: rgba(120, 110, 160, 0.22);
+  box-shadow: inset 0 2px 5px rgba(60, 50, 90, 0.18), 0 1px 0 #fff, 0 0 14px rgba(255, 170, 40, 0.3);
+}
+.mode-switch[data-state='light'] .mode-knob {
+  transform: translateX(32px);
+  background: linear-gradient(180deg, #ffffff, #efedf3);
+  box-shadow: 0 2px 6px rgba(60, 50, 90, 0.25), 7px 0 12px -3px rgba(255, 168, 38, 0.9), inset -2px 0 0 #f6b73c;
+}
+.mode-switch:active .mode-knob {
+  transform: translateX(0) scale(0.94);
+}
+.mode-switch[data-state='light']:active .mode-knob {
+  transform: translateX(32px) scale(0.94);
+}
+/* the page itself cross-fades a little slower than the browser default */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.5s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

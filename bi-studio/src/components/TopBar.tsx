@@ -123,7 +123,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
               <Copy size={14} /> Make my own copy
             </button>
           ) : null}
-          <AppearanceToggle className={`${tb} border border-line`} />
+          <AppearanceToggle className="mx-1" />
           <button className={`${tb} border border-line`} onClick={() => useStore.getState().exitViewer()} title="Close this shared report and go back to your own">
             <LogOut size={14} /> Exit
           </button>
@@ -186,7 +186,7 @@ export function TopBar({ fileActions }: { fileActions: ReturnType<typeof useFile
           <Redo2 size={14} />
         </button>
         <div className="flex-1" />
-        <AppearanceToggle className={`${tb} border border-hi/80 bg-surface/50`} />
+        <AppearanceToggle className="mx-1" />
         {view === 'report' ? (
           <button
             className={`${tb} border ${readMode ? 'border-accent-ring bg-accent-soft text-accent-fg' : 'border-hi/80 bg-surface/50'}`}
