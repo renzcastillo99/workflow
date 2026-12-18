@@ -1,0 +1,386 @@
+@import 'react-grid-layout/css/styles.css';
+@import 'react-resizable/css/styles.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---- colour tokens: "R G B" triples so Tailwind can add opacity; dark values below ---- */
+:root {
+  color-scheme: light;
+  --paper: 251 248 243;
+  --paper-deep: 242 237 228;
+  --surface: 255 255 255;
+  --hi: 255 255 255; /* the bright hairline on glass edges */
+  --ink: 43 42 51;
+  --mute: 111 107 123;
+  --line: 80 70 110;
+  --line-a: 0.13;
+  --chrome: 120 110 160;
+  --chrome-a: 0.09;
+  --accent: 91 91 214;
+  --accent-hover: 75 75 196;
+  --accent-soft: 238 238 252;
+  --accent-ring: 201 201 243;
+  --accent-fg: 91 91 214; /* accent used as text */
+  --danger: 185 28 28;
+  --warn: 133 77 14;
+  --good: 21 128 61;
+  --sun: 255 200 87;
+  --mint: 47 180 163;
+  --bg-1: #b9b9ff;
+  --bg-2: #ffc9ad;
+  --bg-3: #a9ebdd;
+  --bg-4: #ffc3e1;
+  --bg-base: #f3effa;
+  --glass: rgba(255, 255, 255, 0.46);
+  --glass-strong: rgba(255, 255, 255, 0.82);
+  --glass-card: rgba(255, 255, 255, 0.6);
+  --glass-edge: rgba(255, 255, 255, 0.8);
+  --glass-edge-strong: rgba(255, 255, 255, 0.9);
+  --glass-edge-card: rgba(255, 255, 255, 0.85);
+  --scroll: #d8d0c3;
+  --select: #d9d9f7;
+  --grid-handle: #a9a3b8;
+  --card-shadow: 0 1px 2px rgba(60, 50, 90, 0.05), 0 8px 24px rgba(60, 50, 90, 0.07);
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: 20 19 28;
+  --paper-deep: 27 26 38;
+  --surface: 40 39 58;
+  --hi: 150 145 210;
+  --ink: 236 234 244;
+  --mute: 165 161 184;
+  --line: 255 255 255;
+  --line-a: 0.12;
+  --chrome: 255 255 255;
+  --chrome-a: 0.05;
+  --accent: 108 108 224;
+  --accent-hover: 126 126 236;
+  --accent-soft: 46 46 88;
+  --accent-ring: 84 84 160;
+  --accent-fg: 172 172 255;
+  --danger: 252 150 150;
+  --warn: 250 204 110;
+  --good: 110 220 150;
+  --bg-1: #3a3a9c;
+  --bg-2: #6b3a5e;
+  --bg-3: #0f5a55;
+  --bg-4: #5a2a6a;
+  --bg-base: #12111a;
+  --glass: rgba(30, 29, 46, 0.55);
+  --glass-strong: rgba(32, 31, 49, 0.86);
+  --glass-card: rgba(38, 37, 57, 0.62);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --glass-edge-strong: rgba(255, 255, 255, 0.13);
+  --glass-edge-card: rgba(255, 255, 255, 0.11);
+  --scroll: #4a4860;
+  --select: #4a4a9a;
+  --grid-handle: #7d7a95;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+/* soft backdrop that the frosted panels sit on */
+#root {
+  background:
+    radial-gradient(900px 560px at 4% -6%, var(--bg-1) 0%, transparent 64%),
+    radial-gradient(800px 560px at 102% 4%, var(--bg-2) 0%, transparent 60%),
+    radial-gradient(900px 640px at 58% 112%, var(--bg-3) 0%, transparent 64%),
+    radial-gradient(700px 520px at -6% 96%, var(--bg-4) 0%, transparent 62%),
+    var(--bg-base);
+  background-attachment: fixed;
+}
+/* frosted glass: translucent, blurred behind, with a hairline edge */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-color: var(--glass-edge);
+}
+.glass-strong {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid var(--glass-edge-strong);
+}
+.glass-card {
+  background: var(--glass-card);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  border: 1px solid var(--glass-edge-card);
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: rgb(var(--surface) / 0.92); }
+  .glass-strong { background: rgb(var(--surface) / 0.98); }
+  .glass-card { background: rgb(var(--surface) / 0.95); }
+}
+body {
+  margin: 0;
+  background: rgb(var(--paper));
+  color: rgb(var(--ink));
+  font-family: 'Inter var', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll) transparent;
+}
+button {
+  font: inherit;
+}
+button,
+select,
+input[type='checkbox'] {
+  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s, color 0.12s, transform 0.06s;
+}
+button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+::selection {
+  background: var(--select);
+}
+/* ---- theme switch: a pill with a pixel-icon knob (see AppearanceToggle) ---- */
+.mode-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 64px;
+  height: 32px;
+  padding: 0;
+  border-radius: 13px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.45s, box-shadow 0.45s, border-color 0.45s, filter 0.45s;
+}
+.mode-switch:focus-visible {
+  outline-offset: 3px;
+  border-radius: 13px;
+}
+.mode-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  transform: translateX(0);
+  transition: transform 0.45s cubic-bezier(0.5, 0, 0.2, 1), background 0.45s, box-shadow 0.45s;
+}
+/* dark: near-black track, knob on the left with a lavender under-glow */
+.mode-switch[data-state='dark'] {
+  background: #0d0c13;
+  border-color: rgba(150, 140, 255, 0.28);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 0 14px rgba(120, 110, 255, 0.3);
+}
+.mode-switch[data-state='dark'] .mode-knob {
+  background: linear-gradient(180deg, #3b3a48, #2a2933);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07) inset, 0 3px 9px rgba(135, 125, 255, 0.8), inset 0 -2px 0 rgba(196, 188, 255, 0.95);
+}
+/* light: pale track, knob slid to the right with an amber glow on its edge */
+.mode-switch[data-state='light'] {
+  background: #e6e4ec;
+  border-color: rgba(120, 110, 160, 0.22);
+  box-shadow: inset 0 2px 5px rgba(60, 50, 90, 0.18), 0 1px 0 #fff, 0 0 14px rgba(255, 170, 40, 0.3);
+}
+.mode-switch[data-state='light'] .mode-knob {
+  transform: translateX(32px);
+  background: linear-gradient(180deg, #ffffff, #efedf3);
+  box-shadow: 0 2px 6px rgba(60, 50, 90, 0.25), 7px 0 12px -3px rgba(255, 168, 38, 0.9), inset -2px 0 0 #f6b73c;
+}
+.mode-switch:active .mode-knob {
+  transform: translateX(0) scale(0.94);
+}
+.mode-switch[data-state='light']:active .mode-knob {
+  transform: translateX(32px) scale(0.94);
+}
+/* the page itself cross-fades a little slower than the browser default */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.5s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.pop-in {
+  animation: pop-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.fade-in {
+  animation: fade-in 0.18s ease-out both;
+}
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* report page grid */
+.react-grid-item.react-grid-placeholder {
+  background: rgb(var(--accent));
+  opacity: 0.14;
+  border-radius: 14px;
+}
+.react-grid-item > .react-resizable-handle::after {
+  border-color: var(--grid-handle) !important;
+  width: 7px !important;
+  height: 7px !important;
+  right: 4px !important;
+  bottom: 4px !important;
+}
+.vf .vf-actions {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.vf:hover .vf-actions,
+.vf.vf-selected .vf-actions {
+  opacity: 1;
+}
+.edit-mode .vf-handle {
+  cursor: grab;
+}
+.edit-mode .vf-handle:active {
+  cursor: grabbing;
+}
+.well-over {
+  outline: 2px dashed rgb(var(--accent));
+  outline-offset: -2px;
+  background: rgb(var(--accent-soft));
+  border-radius: 8px;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 8mm;
+}
+@media print {
+  /* paper is always light, whatever the screen is showing */
+  :root,
+  html[data-theme='dark'] {
+    color-scheme: light;
+    --paper: 251 248 243;
+    --paper-deep: 242 237 228;
+    --surface: 255 255 255;
+    --hi: 255 255 255;
+    --ink: 43 42 51;
+    --mute: 111 107 123;
+    --line: 80 70 110;
+    --line-a: 0.13;
+    --chrome: 120 110 160;
+    --chrome-a: 0.09;
+    --accent: 91 91 214;
+    --accent-hover: 75 75 196;
+    --accent-soft: 238 238 252;
+    --accent-ring: 201 201 243;
+    --accent-fg: 91 91 214;
+    --danger: 185 28 28;
+    --warn: 133 77 14;
+    --good: 21 128 61;
+  }
+  #root {
+    background: #fff !important;
+  }
+  .glass,
+  .glass-strong,
+  .glass-card {
+    background: #fff !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  .glass-card {
+    border: 1px solid #e9e3d9 !important;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .canvas-wrap {
+    overflow: visible !important;
+    position: static !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #print-page,
+  #print-page * {
+    visibility: visible;
+  }
+  #print-page {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1052px !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    box-shadow: none !important;
+  }
+  .react-grid-item {
+    break-inside: avoid;
+  }
+  .vf-actions,
+  .react-resizable-handle,
+  .recharts-tooltip-wrapper {
+    display: none !important;
+  }
+}
+
+/* ---- device preview (phone / tablet) ---- */
+.device-frame {
+  border-radius: 1.5rem;
+  border: 1px solid rgb(var(--line) / 0.35);
+  background: rgb(var(--surface) / 0.35);
+  box-shadow: 0 18px 50px -22px rgb(var(--ink) / 0.35);
+  transition: max-width 0.25s ease;
+}
+.device-range {
+  accent-color: rgb(var(--accent));
+  height: 1.1rem;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-frame {
+    transition: none;
+  }
+}
